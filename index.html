@@ -489,6 +489,7 @@
       font-weight: 500;
       line-height: 1.35;
       color: var(--text-primary);
+      text-wrap: balance;
     }
 
     /* Строка «Цена комиссий» */
@@ -503,6 +504,10 @@
       font-weight: 600;
       line-height: 1.35;
       color: var(--danger);
+    }
+
+    .fee-drag-line.is-zero {
+      color: var(--text-secondary);
     }
 
     .fee-drag-text {
@@ -600,7 +605,8 @@
       bottom: -12px;
     }
 
-    .help-btn:hover {
+    .help-btn:hover,
+    .help-btn[aria-expanded="true"] {
       border-color: var(--accent);
       color: var(--accent);
       background-color: var(--accent-soft);
@@ -664,7 +670,22 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
+/* Узкие смартфоны (360×800 и аналогичные) */
+    @media (max-width: 390px) {
+      .btn-primary,
+      .btn-secondary {
+        padding: 0 var(--space-2);
+        font-size: 12.5px;
+      }
 
+      .kpi-value {
+        font-size: 17px;
+      }
+
+      .kpi-card--primary .kpi-value {
+        font-size: 19px;
+      }
+    }
     .kpi-card--primary .kpi-value {
       font-size: 28px;
       font-weight: 800;
@@ -956,12 +977,26 @@
     }
 
     .rent-monthly-value {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rent-monthly-amount {
       font-size: 21px;
       font-weight: 700;
-      line-height: 1.2;
+      line-height: 1.15;
       letter-spacing: -0.01em;
       color: var(--accent);
-      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    .rent-monthly-period {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.25;
+      color: var(--text-secondary);
     }
 
     .rent-monthly-note {
@@ -1926,7 +1961,7 @@
 
           <label class="checkbox-row" for="check-index-contributions">
             <input id="check-index-contributions" class="checkbox-input" type="checkbox" checked>
-            <span class="checkbox-label">Индексировать взнос на инфляцию раз в год</span>
+            <span class="checkbox-label">Индексировать взнос на&nbsp;инфляцию раз&nbsp;в&nbsp;год</span>
           </label>
 
           <div class="param-group">
@@ -2229,7 +2264,10 @@
 
             <div class="rent-body">
               <div class="rent-summary-tile">
-                <div id="rent-monthly-value" class="rent-monthly-value" title="13 135 ₽ в месяц">≈&nbsp;13&nbsp;135&nbsp;₽/мес.</div>
+                <div id="rent-monthly-value" class="rent-monthly-value" title="≈ 13 135 ₽ в месяц">
+                  <span class="rent-monthly-amount">≈&nbsp;13&nbsp;135&nbsp;₽</span>
+                  <span class="rent-monthly-period">в месяц</span>
+                </div>
                 <p id="rent-monthly-note" class="rent-monthly-note">
                   Оценка до налогов этапа выплат (при изъятии 4% в год)
                 </p>
@@ -3183,6 +3221,1086 @@
       // === END: FINANCE_CORE ===
 
       window.__CALC_CORE__ = Object.freeze({ CONFIG, FinanceCore });
+
+      // === Модуль Formatters ===
+      const Formatters = (function () {
+        const NBSP = '\u00A0';
+        const MINUS = '\u2212';
+        const APPROX = '\u2248';
+
+        const nfInt = new Intl.NumberFormat('ru-RU', {
+          maximumFractionDigits: 0
+        });
+
+        function normalizeSpaces(str) {
+          return str.replace(/[\u202F\u00A0 ]/g, NBSP).replace(/-/g, MINUS);
+        }
+
+        function formatNum(absVal, minFrac, maxFrac) {
+          const nf = new Intl.NumberFormat('ru-RU', {
+            minimumFractionDigits: minFrac,
+            maximumFractionDigits: maxFrac
+          });
+          return normalizeSpaces(nf.format(absVal));
+        }
+
+        function getSignPrefix(value, signed) {
+          if (value < 0) {
+            return MINUS;
+          }
+          if (signed && value > 0) {
+            return '+';
+          }
+          return '';
+        }
+
+function formatRub(value, options) {
+          const opts = options || {};
+          const withUnit = opts.withUnit !== false;
+          const signed = Boolean(opts.signed);
+          const approx = Boolean(opts.approx);
+
+          if (!Number.isFinite(value) || Math.abs(value) < 0.5) {
+            return withUnit ? `0${NBSP}₽` : '0';
+          }
+
+          const rounded = Math.round(value);
+          const normalized = rounded === 0 ? 0 : rounded;
+          const approxPrefix = approx ? `${APPROX}${NBSP}` : '';
+          const signPrefix = getSignPrefix(normalized, signed);
+          const numStr = normalizeSpaces(nfInt.format(Math.abs(normalized)));
+          return `${approxPrefix}${signPrefix}${numStr}${withUnit ? `${NBSP}₽` : ''}`;
+        }
+
+        function formatCompactCore(absVal, forAxis) {
+          const kThreshold = forAxis ? 10000 : 100000;
+
+          if (absVal >= 999500000000) {
+            const scaled = absVal / 1e12;
+            const maxFrac = forAxis ? (scaled < 10 ? 1 : 0) : (scaled < 100 ? 2 : 0);
+            return `${formatNum(scaled, 0, maxFrac)}${NBSP}трлн`;
+          }
+
+          if (absVal >= 999500000) {
+            const scaled = absVal / 1e9;
+            if (scaled >= 999.5) {
+              return `${formatNum(absVal / 1e12, 0, forAxis ? 1 : 2)}${NBSP}трлн`;
+            }
+            const maxFrac = forAxis ? (scaled < 10 ? 1 : 0) : (scaled < 100 ? 2 : 0);
+            return `${formatNum(scaled, 0, maxFrac)}${NBSP}млрд`;
+          }
+
+          if (absVal >= 999500) {
+            const scaled = absVal / 1e6;
+            if (scaled >= 999.5) {
+              return `${formatNum(absVal / 1e9, 0, forAxis ? 1 : 2)}${NBSP}млрд`;
+            }
+            const maxFrac = forAxis ? (scaled < 10 ? 1 : 0) : (scaled < 100 ? 2 : 0);
+            return `${formatNum(scaled, 0, maxFrac)}${NBSP}млн`;
+          }
+
+          if (absVal >= kThreshold) {
+            const scaled = absVal / 1e3;
+            if (Math.round(scaled) >= 1000) {
+              return `${formatNum(absVal / 1e6, 0, forAxis ? 1 : 2)}${NBSP}млн`;
+            }
+            const maxFrac = forAxis && scaled < 100 ? 1 : 0;
+            return `${formatNum(scaled, 0, maxFrac)}${NBSP}тыс.`;
+          }
+
+          return normalizeSpaces(nfInt.format(Math.round(absVal)));
+        }
+
+        function formatRubCompact(value, options) {
+          const opts = options || {};
+          const withUnit = opts.withUnit !== false;
+          const signed = Boolean(opts.signed);
+          const approx = Boolean(opts.approx);
+
+          if (!Number.isFinite(value) || Math.abs(value) < 0.5) {
+            return withUnit ? `0${NBSP}₽` : '0';
+          }
+
+          const approxPrefix = approx ? `${APPROX}${NBSP}` : '';
+          const signPrefix = getSignPrefix(value, signed);
+          const body = formatCompactCore(Math.abs(value), false);
+          return `${approxPrefix}${signPrefix}${body}${withUnit ? `${NBSP}₽` : ''}`;
+        }
+
+        function formatAxisValue(value) {
+          if (!Number.isFinite(value) || Math.abs(value) < 0.5) {
+            return '0';
+          }
+          const signPrefix = value < 0 ? MINUS : '';
+          return `${signPrefix}${formatCompactCore(Math.abs(value), true)}`;
+        }
+
+        function formatPercent(decimalValue, decimals, options) {
+          const dec = typeof decimals === 'number' ? decimals : 1;
+          const opts = options || {};
+          const signed = Boolean(opts.signed);
+          const withUnit = opts.withUnit !== false;
+          const minFrac = opts.trimZeros ? 0 : dec;
+
+          if (!Number.isFinite(decimalValue)) {
+            return withUnit ? '0,0%' : '0,0';
+          }
+
+          const pct = decimalValue * 100;
+          const factor = Math.pow(10, dec);
+          const rounded = Math.round(pct * factor) / factor;
+          const normalized = rounded === 0 ? 0 : rounded;
+          const signPrefix = getSignPrefix(normalized, signed);
+          const numStr = formatNum(Math.abs(normalized), minFrac, dec);
+          return `${signPrefix}${numStr}${withUnit ? '%' : ''}`;
+        }
+
+        function formatTaxModeLabel(taxMode) {
+          if (taxMode === 'ldv') {
+            return 'ЛДВ (от 3 лет)';
+          }
+          if (taxMode === 'iis3') {
+            return 'ИИС-3';
+          }
+          return 'Обычный брокерский счёт';
+        }
+
+        function formatYearUnit(years) {
+          const n = Math.abs(Math.round(years));
+          const mod100 = n % 100;
+          const mod10 = n % 10;
+          if (mod100 >= 11 && mod100 <= 14) {
+            return 'лет';
+          }
+          if (mod10 === 1) {
+            return 'год';
+          }
+          if (mod10 >= 2 && mod10 <= 4) {
+            return 'года';
+          }
+          return 'лет';
+        }
+
+        function formatYears(years) {
+          const n = Math.round(years);
+          return `${n}${NBSP}${formatYearUnit(n)}`;
+        }
+
+        function formatInputCurrency(value) {
+          if (!Number.isFinite(value)) {
+            return '0';
+          }
+          const cleaned = Math.round(value * 100) / 100;
+          const hasFrac = Math.abs(cleaned - Math.round(cleaned)) > 1e-6;
+          const nf = new Intl.NumberFormat('ru-RU', {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: hasFrac ? 2 : 0
+          });
+          return nf.format(cleaned).replace(/[\u202F\u00A0]/g, ' ');
+        }
+
+        function formatInputPercent(decimalValue) {
+          if (!Number.isFinite(decimalValue)) {
+            return '0,0';
+          }
+          const pct = Math.round(decimalValue * 1000000) / 10000;
+          const nf = new Intl.NumberFormat('ru-RU', {
+            minimumFractionDigits: 1,
+            maximumFractionDigits: 3
+          });
+          return nf.format(pct).replace(/[\u202F\u00A0]/g, ' ');
+        }
+
+        function buildTextSummary(inputState, result, config) {
+          const cfg = config || CONFIG;
+          const isReal = inputState.displayMode === 'real';
+          const scaleLabel = isReal ? 'Сегодняшние цены' : 'Будущие рубли';
+          const pairedScaleLabel = isReal ? 'в будущих рублях' : 'в сегодняшних ценах';
+          const s = result.summary;
+          const nf = result.noFeeComparison;
+          const dep = result.depositBenchmark;
+
+          const presetObj = cfg.presets[inputState.activePreset];
+          const strategyLabel = presetObj ? presetObj.label : cfg.customPresetTag;
+
+          const finalVal = isReal ? s.finalCapitalReal : s.finalCapitalNominal;
+          const pairedVal = isReal ? s.finalCapitalNominal : s.finalCapitalReal;
+          const ownVal = isReal ? s.ownContributionsReal : s.ownContributionsNominal;
+          const dedVal = isReal ? s.taxDeductionsReal : s.taxDeductionsNominal;
+          const pendingDedVal = isReal ? s.pendingDeductionsReal : s.pendingDeductionsNominal;
+          const netIncomeVal = isReal ? s.netIncomeReal : s.netIncomeNominal;
+          const taxVal = isReal ? s.taxPaidReal : s.taxPaidNominal;
+          const netFeeVal = isReal ? nf.netFeeDragReal : nf.netFeeDragNominal;
+          const grossFeeVal = isReal ? s.grossFeeLossReal : s.grossFeeLossNominal;
+          const taxShieldVal = isReal ? nf.taxShieldReal : nf.taxShieldNominal;
+          const paperVal = isReal ? s.paperBalanceReal : s.paperBalanceNominal;
+          const depFinalVal = isReal ? dep.finalReal : dep.finalNominal;
+          const depDiffVal = isReal ? dep.diffReal : dep.diffNominal;
+
+          const lines = [
+            'Калькулятор долгосрочного капитала — сводка расчёта',
+            `Масштаб отображения: ${scaleLabel}`,
+            `Стратегия: ${strategyLabel}`,
+            '',
+            'Параметры:',
+            `- Стартовый капитал: ${formatRub(inputState.startCapital)}`,
+            `- Пополнение в месяц: ${formatRub(inputState.monthlyContribution)} (${inputState.indexContributions ? 'индексация раз в год вкл.' : 'без индексации'})`,
+            `- Срок инвестирования: ${formatYears(inputState.years)}`,
+            `- Номинальная доходность: ${formatPercent(inputState.nominalReturn, 1, { trimZeros: false })} годовых`,
+            `- Ожидаемая инфляция: ${formatPercent(inputState.inflationRate, 1, { trimZeros: false })} годовых`,
+            `- Комиссии: ${formatPercent(inputState.annualFee, 1, { trimZeros: false })} в год`,
+            `- Налоговый режим: ${formatTaxModeLabel(inputState.taxMode)}${inputState.taxMode === 'iis3' ? (inputState.useIis3Deduction ? ' (с вычетом на взносы)' : ' (без вычета на взносы)') : ''}`,
+            '',
+            `Итоги (${scaleLabel.toLowerCase()}):`,
+            `- Итоговый капитал на руки: ${formatRub(finalVal)} (${formatRub(pairedVal, { approx: true })} ${pairedScaleLabel})`,
+            `- Свои взносы: ${formatRub(ownVal)}`
+          ];
+
+          if (dedVal >= 0.5) {
+            const pendingPart = pendingDedVal >= 0.5
+              ? ` (в т. ч. ожидаемый возврат: ${formatRub(pendingDedVal)})`
+              : '';
+            lines.push(`- Вычеты ИИС-3: ${formatRub(dedVal, { signed: true })}${pendingPart}`);
+          }
+
+          lines.push(
+            `- Чистый инвестиционный доход: ${formatRub(netIncomeVal, { signed: true })} (реальная доходность по Фишеру: ${formatPercent(s.realAnnualNetReturn, 1, { signed: true })} в год)`,
+            `- Налог при закрытии: ${taxVal >= 0.5 ? formatRub(-taxVal) : formatRub(0)}`,
+            `- Цена комиссий (чистая после налогов): ${netFeeVal >= 0.5 ? formatRub(-netFeeVal) : formatRub(0)} (валовые комиссии: ${grossFeeVal >= 0.5 ? formatRub(-grossFeeVal) : formatRub(0)}, налоговый щит: ${formatRub(Math.max(0, taxShieldVal))})`,
+            `- Справочный «бумажный» баланс до налогов: ${formatRub(paperVal)}`,
+            '',
+            'Ориентиры:',
+            `- Банковский вклад (${formatPercent(dep.depositRate, 1)} годовых): ${formatRub(depFinalVal)} (разница стратегии: ${formatRub(depDiffVal, { signed: true })})`,
+            `- Потенциальная ежемесячная рента (правило ${formatPercent(cfg.swr, 0)}, до налогов этапа выплат): ${formatRub(result.monthlyRentReal, { approx: true })} в месяц в сегодняшних ценах`
+          );
+
+          const bannerWarnings = result.warnings.filter(function (w) {
+            return w.showInWarningsBanner === true;
+          });
+          if (bannerWarnings.length > 0) {
+            lines.push('', 'Предупреждения:');
+            for (let i = 0; i < bannerWarnings.length; i += 1) {
+              lines.push(`- ${bannerWarnings[i].message}`);
+            }
+          }
+
+          lines.push(
+            '',
+            'Расчёт носит учебный и информационный характер и не является индивидуальной инвестиционной рекомендацией.'
+          );
+
+          return lines.join('\n');
+        }
+
+        return Object.freeze({
+          formatRub,
+          formatRubCompact,
+          formatAxisValue,
+          formatPercent,
+          formatTaxModeLabel,
+          formatYearUnit,
+          formatYears,
+          formatInputCurrency,
+          formatInputPercent,
+          buildTextSummary
+        });
+      })();
+
+      // === Модуль UIController (Этап 4: панель ввода, пресеты, KPI, поповеры и экспорт текста) ===
+      const UIController = (function () {
+        const PARAM_SPECS = Object.freeze({
+          startCapital: Object.freeze({
+            inputId: 'input-start-capital',
+            rangeId: 'range-start-capital',
+            kind: 'currency',
+            scale: 1,
+            integerOnly: false,
+            resetsPreset: false
+          }),
+          monthlyContribution: Object.freeze({
+            inputId: 'input-monthly-contribution',
+            rangeId: 'range-monthly-contribution',
+            kind: 'currency',
+            scale: 1,
+            integerOnly: false,
+            resetsPreset: false
+          }),
+          years: Object.freeze({
+            inputId: 'input-years',
+            rangeId: 'range-years',
+            kind: 'years',
+            scale: 1,
+            integerOnly: true,
+            resetsPreset: false
+          }),
+          nominalReturn: Object.freeze({
+            inputId: 'input-nominal-return',
+            rangeId: 'range-nominal-return',
+            kind: 'percent',
+            scale: 100,
+            integerOnly: false,
+            resetsPreset: true
+          }),
+          inflationRate: Object.freeze({
+            inputId: 'input-inflation-rate',
+            rangeId: 'range-inflation-rate',
+            kind: 'percent',
+            scale: 100,
+            integerOnly: false,
+            resetsPreset: false
+          }),
+          annualFee: Object.freeze({
+            inputId: 'input-annual-fee',
+            rangeId: 'range-annual-fee',
+            kind: 'percent',
+            scale: 100,
+            integerOnly: false,
+            resetsPreset: true
+          })
+        });
+
+        let state = Object.assign({}, CONFIG.defaults);
+        let lastResult = null;
+        let dom = null;
+        let activeHelpBtn = null;
+        let isHelpPinned = false;
+        let toastTimerId = null;
+
+        function clamp(val, min, max) {
+          return Math.min(max, Math.max(min, val));
+        }
+
+        function parseUserNumber(rawStr) {
+          if (typeof rawStr !== 'string') {
+            return null;
+          }
+          const cleaned = rawStr
+            .replace(/[\s\u00A0\u202F]+/g, '')
+            .replace(/,/g, '.')
+            .replace(/\u2212/g, '-');
+          if (!cleaned || cleaned === '-' || cleaned === '.' || cleaned === '-.') {
+            return null;
+          }
+          const num = Number(cleaned);
+          return Number.isFinite(num) ? num : null;
+        }
+
+        function collectDom() {
+          const pairs = {};
+          const keys = Object.keys(PARAM_SPECS);
+          for (let i = 0; i < keys.length; i += 1) {
+            const key = keys[i];
+            const spec = PARAM_SPECS[key];
+            const input = document.getElementById(spec.inputId);
+            const range = document.getElementById(spec.rangeId);
+            pairs[key] = {
+              input,
+              range,
+              unit: input ? input.nextElementSibling : null
+            };
+          }
+
+          return {
+            pairs,
+            btnModeReal: document.getElementById('btn-mode-real'),
+            btnModeNominal: document.getElementById('btn-mode-nominal'),
+            btnCopySummary: document.getElementById('btn-copy-summary'),
+            btnResetParams: document.getElementById('btn-reset-params'),
+            presetGroup: document.getElementById('preset-group'),
+            presetBtns: Array.from(document.querySelectorAll('#preset-group .preset-btn')),
+            presetTagsList: document.getElementById('preset-tags-list'),
+            checkIndexContributions: document.getElementById('check-index-contributions'),
+            selectTaxMode: document.getElementById('select-tax-mode'),
+            iis3DeductionRow: document.getElementById('iis3-deduction-row'),
+            checkUseIis3Deduction: document.getElementById('check-use-iis3-deduction'),
+            feeDragLine: document.getElementById('fee-drag-line'),
+            feeDragValue: document.getElementById('fee-drag-value'),
+            warningsContainer: document.getElementById('warnings-container'),
+            kpiFinalValue: document.getElementById('kpi-final-value'),
+            kpiFinalSub: document.getElementById('kpi-final-sub'),
+            kpiContribValue: document.getElementById('kpi-contributions-value'),
+            kpiContribSub: document.getElementById('kpi-contributions-sub'),
+            kpiIncomeValue: document.getElementById('kpi-income-value'),
+            kpiIncomeSub: document.getElementById('kpi-income-sub'),
+            kpiCostsValue: document.getElementById('kpi-costs-value'),
+            kpiCostsSub: document.getElementById('kpi-costs-sub'),
+            rentMonthlyValue: document.getElementById('rent-monthly-value'),
+            helpButtons: Array.from(document.querySelectorAll('.help-btn[data-help-key]')),
+            helpPopover: document.getElementById('help-popover'),
+            toast: document.getElementById('toast-notification')
+          };
+        }
+
+        function formatFieldValue(key, stateValue) {
+          const spec = PARAM_SPECS[key];
+          if (spec.kind === 'currency') {
+            return Formatters.formatInputCurrency(stateValue);
+          }
+          if (spec.kind === 'percent') {
+            return Formatters.formatInputPercent(stateValue);
+          }
+          return String(Math.round(stateValue));
+        }
+
+        function updateRangeVisual(key, stateValue) {
+          const spec = PARAM_SPECS[key];
+          const bounds = CONFIG.inputBounds[key];
+          const pair = dom.pairs[key];
+          if (!pair || !pair.range) {
+            return;
+          }
+          const clamped = clamp(stateValue, bounds.min, bounds.max);
+          const uiVal = clamped * spec.scale;
+          pair.range.value = String(uiVal);
+
+          const minUi = bounds.min * spec.scale;
+          const maxUi = bounds.max * spec.scale;
+          const actualUiVal = Number(pair.range.value);
+          const pct = maxUi > minUi
+            ? clamp(((actualUiVal - minUi) / (maxUi - minUi)) * 100, 0, 100)
+            : 0;
+          pair.range.style.setProperty('--range-pct', `${pct.toFixed(2)}%`);
+        }
+
+        function syncControlPair(key, stateValue, options) {
+          const opts = options || {};
+          const pair = dom.pairs[key];
+          if (!pair) {
+            return;
+          }
+          if (opts.updateInput !== false && pair.input) {
+            pair.input.value = formatFieldValue(key, stateValue);
+          }
+          if (key === 'years' && pair.unit) {
+            pair.unit.textContent = Formatters.formatYearUnit(stateValue);
+          }
+          updateRangeVisual(key, stateValue);
+        }
+
+        function renderPresets() {
+          for (let i = 0; i < dom.presetBtns.length; i += 1) {
+            const btn = dom.presetBtns[i];
+            const isActive = btn.dataset.preset === state.activePreset;
+            btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+          }
+
+          if (!dom.presetTagsList) {
+            return;
+          }
+          dom.presetTagsList.textContent = '';
+
+          const preset = CONFIG.presets[state.activePreset];
+          const tags = preset ? preset.tags : [CONFIG.customPresetTag];
+          for (let i = 0; i < tags.length; i += 1) {
+            const span = document.createElement('span');
+            span.className = 'preset-tag';
+            span.textContent = tags[i];
+            dom.presetTagsList.appendChild(span);
+          }
+        }
+
+        function renderDisplayModeButtons() {
+          const isReal = state.displayMode === 'real';
+          dom.btnModeReal.setAttribute('aria-checked', isReal ? 'true' : 'false');
+          dom.btnModeNominal.setAttribute('aria-checked', isReal ? 'false' : 'true');
+        }
+
+        function renderTaxControls() {
+          dom.selectTaxMode.value = state.taxMode;
+          dom.iis3DeductionRow.hidden = state.taxMode !== 'iis3';
+          dom.checkUseIis3Deduction.checked = state.useIis3Deduction;
+        }
+
+        function renderWarnings(warnings) {
+          dom.warningsContainer.textContent = '';
+          const bannerWarnings = warnings.filter(function (w) {
+            return w.showInWarningsBanner === true;
+          });
+          for (let i = 0; i < bannerWarnings.length; i += 1) {
+            const div = document.createElement('div');
+            div.className = 'warning-banner';
+            div.textContent = bannerWarnings[i].message;
+            dom.warningsContainer.appendChild(div);
+          }
+        }
+
+        function renderFeeDrag(result) {
+          const isReal = state.displayMode === 'real';
+          const netFeeDrag = isReal
+            ? result.noFeeComparison.netFeeDragReal
+            : result.noFeeComparison.netFeeDragNominal;
+
+          if (Math.abs(netFeeDrag) < 0.5) {
+            dom.feeDragValue.textContent = Formatters.formatRub(0);
+            dom.feeDragValue.title = Formatters.formatRub(0);
+            dom.feeDragLine.classList.add('is-zero');
+          } else {
+            dom.feeDragValue.textContent = Formatters.formatRubCompact(-netFeeDrag);
+            dom.feeDragValue.title = Formatters.formatRub(-netFeeDrag);
+            dom.feeDragLine.classList.remove('is-zero');
+          }
+        }
+
+        function renderKpis(result) {
+          const isReal = state.displayMode === 'real';
+          const s = result.summary;
+          const nf = result.noFeeComparison;
+
+          // KPI 1: Итоговый капитал + парный масштаб
+          const finalVal = isReal ? s.finalCapitalReal : s.finalCapitalNominal;
+          const pairedVal = isReal ? s.finalCapitalNominal : s.finalCapitalReal;
+          const ownVal = isReal ? s.ownContributionsReal : s.ownContributionsNominal;
+
+          dom.kpiFinalValue.textContent = Formatters.formatRubCompact(finalVal);
+          dom.kpiFinalValue.title = Formatters.formatRub(finalVal);
+          dom.kpiFinalValue.classList.toggle('kpi-value--danger', ownVal > 0 && finalVal < ownVal);
+
+          const pairedSuffix = isReal ? 'в будущих рублях' : 'в сегодняшних ценах';
+          dom.kpiFinalSub.textContent = `${Formatters.formatRubCompact(pairedVal, { approx: true })} ${pairedSuffix}`;
+          dom.kpiFinalSub.title = `${Formatters.formatRub(pairedVal, { approx: true })} ${pairedSuffix}`;
+
+          // KPI 2: Свои взносы + отдельная строка вычетов ИИС-3
+          const dedVal = isReal ? s.taxDeductionsReal : s.taxDeductionsNominal;
+          const pendingDedVal = isReal ? s.pendingDeductionsReal : s.pendingDeductionsNominal;
+
+          dom.kpiContribValue.textContent = Formatters.formatRubCompact(ownVal);
+          dom.kpiContribValue.title = Formatters.formatRub(ownVal);
+
+          if (dedVal >= 0.5) {
+            dom.kpiContribSub.textContent = `Вычеты ИИС-3: ${Formatters.formatRubCompact(dedVal, { signed: true })}`;
+            dom.kpiContribSub.title = pendingDedVal >= 0.5
+              ? `Вычеты ИИС-3: ${Formatters.formatRub(dedVal, { signed: true })} (в т. ч. ожидаемый возврат ${Formatters.formatRub(pendingDedVal)})`
+              : `Вычеты ИИС-3: ${Formatters.formatRub(dedVal, { signed: true })}`;
+          } else if (state.taxMode === 'iis3' && state.useIis3Deduction && state.years < CONFIG.iis3.minYears && ownVal > 0) {
+            dom.kpiContribSub.textContent = 'Вычеты ИИС-3 возвращаются';
+            dom.kpiContribSub.title = `При закрытии раньше ${Formatters.formatYears(CONFIG.iis3.minYears)} вычеты возвращаются государству`;
+          } else if (ownVal < 0.5) {
+            dom.kpiContribSub.textContent = 'Взносы не заданы';
+            dom.kpiContribSub.title = '';
+          } else {
+            dom.kpiContribSub.textContent = state.indexContributions
+              ? 'С индексацией взносов'
+              : 'Без индексации взносов';
+            dom.kpiContribSub.title = '';
+          }
+
+          // KPI 3: Чистый доход + доходность
+          const incomeVal = isReal ? s.netIncomeReal : s.netIncomeNominal;
+          dom.kpiIncomeValue.textContent = Formatters.formatRubCompact(incomeVal);
+          dom.kpiIncomeValue.title = Formatters.formatRub(incomeVal);
+          dom.kpiIncomeValue.classList.toggle('kpi-value--danger', incomeVal < -0.5);
+
+          if (isReal) {
+            dom.kpiIncomeSub.textContent = `${Formatters.formatPercent(s.realAnnualNetReturn, 1, { signed: true })} реальных в год`;
+            dom.kpiIncomeSub.title = 'Реальная годовая доходность после комиссий по формуле Фишера';
+          } else {
+            const nominalNetReturn = (1 + state.nominalReturn) * (1 - state.annualFee) - 1;
+            dom.kpiIncomeSub.textContent = `${Formatters.formatPercent(nominalNetReturn, 1, { signed: true })} после комиссий в год`;
+            dom.kpiIncomeSub.title = 'Номинальная годовая доходность после удержания комиссий (до налогов)';
+          }
+
+          // KPI 4: Налоги и комиссии
+          const taxVal = isReal ? s.taxPaidReal : s.taxPaidNominal;
+          const netFeeVal = isReal ? nf.netFeeDragReal : nf.netFeeDragNominal;
+          const totalCosts = taxVal + netFeeVal;
+
+          if (Math.abs(totalCosts) < 0.5) {
+            dom.kpiCostsValue.textContent = Formatters.formatRub(0);
+            dom.kpiCostsValue.title = Formatters.formatRub(0);
+            dom.kpiCostsValue.classList.remove('kpi-value--danger');
+          } else {
+            dom.kpiCostsValue.textContent = Formatters.formatRubCompact(-totalCosts);
+            dom.kpiCostsValue.title = Formatters.formatRub(-totalCosts);
+            dom.kpiCostsValue.classList.add('kpi-value--danger');
+          }
+
+          const taxCompact = taxVal >= 0.5 ? Formatters.formatRubCompact(-taxVal) : Formatters.formatRub(0);
+          dom.kpiCostsSub.textContent = `Налог ${taxCompact}`;
+          dom.kpiCostsSub.title = `Налог при закрытии: ${taxVal >= 0.5 ? Formatters.formatRub(-taxVal) : Formatters.formatRub(0)}; чистые потери от комиссий: ${netFeeVal >= 0.5 ? Formatters.formatRub(-netFeeVal) : Formatters.formatRub(0)}`;
+        }
+
+        function renderRentValue(result) {
+          if (!dom.rentMonthlyValue) {
+            return;
+          }
+          const amountEl = dom.rentMonthlyValue.querySelector('.rent-monthly-amount');
+          const rentVal = result.monthlyRentReal;
+          if (amountEl) {
+            amountEl.textContent = Formatters.formatRubCompact(rentVal, { approx: true });
+          }
+          dom.rentMonthlyValue.title = `${Formatters.formatRub(rentVal, { approx: true })} в месяц (в сегодняшних ценах)`;
+        }
+
+        /**
+         * Пересчёт только слоя вывода без перезапуска FinanceCore.
+         */
+        function renderOutputLayer() {
+          if (!lastResult) {
+            return;
+          }
+          renderDisplayModeButtons();
+          renderFeeDrag(lastResult);
+          renderKpis(lastResult);
+          renderRentValue(lastResult);
+          renderWarnings(lastResult.warnings);
+
+          if (activeHelpBtn && !dom.helpPopover.hidden) {
+            updateHelpPopoverContent(activeHelpBtn);
+            positionHelpPopover(activeHelpBtn);
+          }
+        }
+
+        /**
+         * Полный пересчёт ядра FinanceCore и обновление слоя вывода.
+         */
+        function recalculate() {
+          lastResult = FinanceCore.buildComparison(state, CONFIG);
+          renderOutputLayer();
+        }
+
+        function getHelpText(helpKey) {
+          if (!lastResult) {
+            return '';
+          }
+          const isReal = state.displayMode === 'real';
+          const s = lastResult.summary;
+          const nf = lastResult.noFeeComparison;
+
+          if (helpKey === 'fee-shield') {
+            const gross = isReal ? s.grossFeeLossReal : s.grossFeeLossNominal;
+            const net = isReal ? nf.netFeeDragReal : nf.netFeeDragNominal;
+            const shield = isReal ? nf.taxShieldReal : nf.taxShieldNominal;
+            if (gross < 0.5) {
+              return 'Комиссии равны 0% или капитал нулевой: потери от издержек отсутствуют.';
+            }
+            if (shield >= 0.5) {
+              return `Валовые потери от комиссий — ${Formatters.formatRub(-gross)}, но из-за меньшей прибыли снизился налог при закрытии (налоговый щит ${Formatters.formatRub(shield)}). Чистая потеря капитала составила ${Formatters.formatRub(-net)}.`;
+            }
+            return `Валовые потери от комиссий составили ${Formatters.formatRub(-gross)}. Поскольку налог при закрытии не уменьшился, налоговый щит равен 0\u00A0₽.`;
+          }
+
+          if (helpKey === 'kpi-final') {
+            const paper = isReal ? s.paperBalanceReal : s.paperBalanceNominal;
+            return `Ликвидационная стоимость на руки после комиссий и налога при закрытии счёта. Справочный «бумажный» баланс до налогов: ${Formatters.formatRub(paper)}.`;
+          }
+
+          if (helpKey === 'kpi-contributions') {
+            if (state.taxMode === 'iis3') {
+              const pending = isReal ? s.pendingDeductionsReal : s.pendingDeductionsNominal;
+              const pendingText = pending >= 0.5
+                ? ` Ожидаемый возврат за последний год: ${Formatters.formatRub(pending)}.`
+                : '';
+              return `Сумма ваших собственных пополнений в выбранном масштабе (без вычетов ИИС-3 — они выводятся отдельно).${pendingText}`;
+            }
+            return 'Сумма стартового капитала и всех пополнений в выбранном масштабе. В сегодняшних ценах каждый взнос дисконтируется по дате платежа.';
+          }
+
+          if (helpKey === 'kpi-income') {
+            return `Чистая инвестиционная прибыль после комиссий и налога (итог минус свои взносы и вычеты ИИС-3). Реальная доходность после комиссий по формуле Фишера: ${Formatters.formatPercent(s.realAnnualNetReturn, 1, { signed: true })} в год.`;
+          }
+
+          if (helpKey === 'kpi-costs') {
+            const tax = isReal ? s.taxPaidReal : s.taxPaidNominal;
+            const netFee = isReal ? nf.netFeeDragReal : nf.netFeeDragNominal;
+            return `Совокупный вычет из результата: налог при закрытии (${tax >= 0.5 ? Formatters.formatRub(-tax) : Formatters.formatRub(0)}) и чистые потери от комиссий (${netFee >= 0.5 ? Formatters.formatRub(-netFee) : Formatters.formatRub(0)}).`;
+          }
+
+          if (helpKey === 'rent') {
+            return `Оценка равномерной ежемесячной выплаты по правилу ${Formatters.formatPercent(CONFIG.swr, 0)} годовых от итогового реального капитала, до налогов этапа выплат.`;
+          }
+
+          return '';
+        }
+
+        function updateHelpPopoverContent(triggerEl) {
+          const key = triggerEl.dataset.helpKey;
+          dom.helpPopover.textContent = getHelpText(key);
+        }
+
+function positionHelpPopover(triggerEl) {
+          const pop = dom.helpPopover;
+          const margin = 12;
+          const gap = 8;
+          pop.style.left = '0px';
+          pop.style.top = '0px';
+          const btnRect = triggerEl.getBoundingClientRect();
+          const popRect = pop.getBoundingClientRect();
+
+          let top = btnRect.bottom + gap;
+          if (top + popRect.height > window.innerHeight - margin) {
+            top = Math.max(margin, btnRect.top - popRect.height - gap);
+          }
+
+          let left = btnRect.left + (btnRect.width / 2) - (popRect.width / 2);
+          left = clamp(left, margin, Math.max(margin, window.innerWidth - popRect.width - margin));
+
+          pop.style.top = `${Math.round(top)}px`;
+          pop.style.left = `${Math.round(left)}px`;
+        }
+
+        function openHelpPopover(triggerEl, pin) {
+          if (activeHelpBtn && activeHelpBtn !== triggerEl) {
+            activeHelpBtn.setAttribute('aria-expanded', 'false');
+          }
+          activeHelpBtn = triggerEl;
+          isHelpPinned = Boolean(pin);
+          triggerEl.setAttribute('aria-expanded', 'true');
+          updateHelpPopoverContent(triggerEl);
+          dom.helpPopover.hidden = false;
+          positionHelpPopover(triggerEl);
+        }
+
+        function closeHelpPopover(restoreFocus) {
+          const prevBtn = activeHelpBtn;
+          if (prevBtn) {
+            prevBtn.setAttribute('aria-expanded', 'false');
+          }
+          activeHelpBtn = null;
+          isHelpPinned = false;
+          dom.helpPopover.hidden = true;
+          if (restoreFocus && prevBtn) {
+            prevBtn.focus();
+          }
+        }
+
+        function showToast(message) {
+          if (!dom.toast) {
+            return;
+          }
+          if (toastTimerId !== null) {
+            window.clearTimeout(toastTimerId);
+          }
+          dom.toast.textContent = message;
+          dom.toast.hidden = false;
+          toastTimerId = window.setTimeout(function () {
+            dom.toast.hidden = true;
+            toastTimerId = null;
+          }, 2500);
+        }
+
+        function copyTextFallback(text) {
+          const textarea = document.createElement('textarea');
+          textarea.value = text;
+          textarea.setAttribute('readonly', '');
+          textarea.setAttribute('aria-hidden', 'true');
+          textarea.style.position = 'fixed';
+          textarea.style.top = '-9999px';
+          textarea.style.left = '-9999px';
+          textarea.style.opacity = '0';
+          textarea.style.fontSize = '16px';
+          document.body.appendChild(textarea);
+          textarea.focus();
+          textarea.select();
+          textarea.setSelectionRange(0, text.length);
+
+          let copied = false;
+          try {
+            copied = document.execCommand('copy');
+          } catch (_err) {
+            copied = false;
+          }
+          document.body.removeChild(textarea);
+          return copied;
+        }
+
+        function copySummaryToClipboard() {
+          if (!lastResult) {
+            return;
+          }
+          const text = Formatters.buildTextSummary(state, lastResult, CONFIG);
+          const successMsg = 'Расчёт скопирован в буфер обмена';
+          const errorMsg = 'Не удалось скопировать расчёт';
+
+          if (window.isSecureContext && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+            navigator.clipboard.writeText(text).then(function () {
+              showToast(successMsg);
+            }).catch(function () {
+              showToast(copyTextFallback(text) ? successMsg : errorMsg);
+            });
+            return;
+          }
+
+          showToast(copyTextFallback(text) ? successMsg : errorMsg);
+        }
+
+        function applyPreset(presetId) {
+          const preset = CONFIG.presets[presetId];
+          if (!preset) {
+            return;
+          }
+          state.activePreset = preset.id;
+          state.nominalReturn = preset.nominalReturn;
+          state.annualFee = preset.annualFee;
+
+          syncControlPair('nominalReturn', state.nominalReturn);
+          syncControlPair('annualFee', state.annualFee);
+          renderPresets();
+          recalculate();
+        }
+
+        function resetDefaults() {
+          state = Object.assign({}, CONFIG.defaults);
+          closeHelpPopover(false);
+
+          const keys = Object.keys(PARAM_SPECS);
+          for (let i = 0; i < keys.length; i += 1) {
+            const key = keys[i];
+            syncControlPair(key, state[key]);
+          }
+
+          dom.checkIndexContributions.checked = state.indexContributions;
+          renderTaxControls();
+          renderPresets();
+          recalculate();
+          showToast('Параметры сброшены по умолчанию');
+        }
+
+        function normalizePreciseValue(key, rawStateValue) {
+          const spec = PARAM_SPECS[key];
+          const bounds = CONFIG.inputBounds[key];
+          let nextVal = clamp(rawStateValue, bounds.min, bounds.max);
+          if (spec.integerOnly) {
+            nextVal = Math.round(nextVal);
+          } else if (spec.kind === 'percent') {
+            nextVal = Math.round(nextVal * 1000000) / 1000000;
+          } else {
+            nextVal = Math.round(nextVal * 100) / 100;
+          }
+          return nextVal;
+        }
+
+        function handleRangeInput(key) {
+          const spec = PARAM_SPECS[key];
+          const pair = dom.pairs[key];
+          const rawVal = Number(pair.range.value) / spec.scale;
+          if (!Number.isFinite(rawVal)) {
+            return;
+          }
+
+          state[key] = normalizePreciseValue(key, rawVal);
+          if (spec.resetsPreset && state.activePreset !== 'custom') {
+            state.activePreset = 'custom';
+            renderPresets();
+          }
+
+          syncControlPair(key, state[key], { updateInput: true });
+          recalculate();
+        }
+
+        function handleTextInput(key) {
+          const spec = PARAM_SPECS[key];
+          const pair = dom.pairs[key];
+          const parsed = parseUserNumber(pair.input.value);
+          if (parsed === null) {
+            return;
+          }
+
+          const nextVal = normalizePreciseValue(key, parsed / spec.scale);
+          if (nextVal === state[key]) {
+            updateRangeVisual(key, state[key]);
+            return;
+          }
+
+          state[key] = nextVal;
+          if (spec.resetsPreset && state.activePreset !== 'custom') {
+            state.activePreset = 'custom';
+            renderPresets();
+          }
+
+          syncControlPair(key, state[key], { updateInput: false });
+          recalculate();
+        }
+
+        function commitTextInput(key) {
+          const spec = PARAM_SPECS[key];
+          const pair = dom.pairs[key];
+          const parsed = parseUserNumber(pair.input.value);
+
+          if (parsed !== null) {
+            const nextVal = normalizePreciseValue(key, parsed / spec.scale);
+            if (nextVal !== state[key]) {
+              state[key] = nextVal;
+              if (spec.resetsPreset && state.activePreset !== 'custom') {
+                state.activePreset = 'custom';
+                renderPresets();
+              }
+            }
+          }
+
+          syncControlPair(key, state[key], { updateInput: true });
+          recalculate();
+        }
+
+        function setDisplayMode(mode) {
+          if (mode !== 'real' && mode !== 'nominal') {
+            return;
+          }
+          if (state.displayMode === mode) {
+            return;
+          }
+          state.displayMode = mode;
+          renderOutputLayer();
+        }
+
+        function bindEvents() {
+          // Пары slider <-> input
+          const keys = Object.keys(PARAM_SPECS);
+          for (let i = 0; i < keys.length; i += 1) {
+            const key = keys[i];
+            const pair = dom.pairs[key];
+
+            if (pair.range) {
+              pair.range.addEventListener('input', function () {
+                handleRangeInput(key);
+              });
+            }
+
+            if (pair.input) {
+              pair.input.addEventListener('input', function () {
+                handleTextInput(key);
+              });
+
+              pair.input.addEventListener('blur', function () {
+                commitTextInput(key);
+              });
+
+              pair.input.addEventListener('keydown', function (event) {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  commitTextInput(key);
+                }
+              });
+            }
+          }
+
+          // Пресеты стратегий
+          if (dom.presetGroup) {
+            dom.presetGroup.addEventListener('click', function (event) {
+              const btn = event.target.closest('.preset-btn[data-preset]');
+              if (!btn) {
+                return;
+              }
+              applyPreset(btn.dataset.preset);
+            });
+          }
+
+          // Индексация и налоги
+          dom.checkIndexContributions.addEventListener('change', function () {
+            state.indexContributions = dom.checkIndexContributions.checked;
+            recalculate();
+          });
+
+          dom.selectTaxMode.addEventListener('change', function () {
+            state.taxMode = dom.selectTaxMode.value;
+            renderTaxControls();
+            recalculate();
+          });
+
+          dom.checkUseIis3Deduction.addEventListener('change', function () {
+            state.useIis3Deduction = dom.checkUseIis3Deduction.checked;
+            recalculate();
+          });
+
+          // Переключатель масштаба (без перезапуска FinanceCore)
+          dom.btnModeReal.addEventListener('click', function () {
+            setDisplayMode('real');
+          });
+
+          dom.btnModeNominal.addEventListener('click', function () {
+            setDisplayMode('nominal');
+          });
+
+          // Кнопки шапки
+          dom.btnResetParams.addEventListener('click', resetDefaults);
+          dom.btnCopySummary.addEventListener('click', copySummaryToClipboard);
+
+          // Переиспользуемый поповер для всех кнопок «?»
+          for (let i = 0; i < dom.helpButtons.length; i += 1) {
+            const btn = dom.helpButtons[i];
+
+            btn.addEventListener('mouseenter', function () {
+              if (!isHelpPinned) {
+                openHelpPopover(btn, false);
+              }
+            });
+
+            btn.addEventListener('mouseleave', function () {
+              if (!isHelpPinned && activeHelpBtn === btn) {
+                closeHelpPopover(false);
+              }
+            });
+
+            btn.addEventListener('click', function (event) {
+              event.stopPropagation();
+              if (isHelpPinned && activeHelpBtn === btn) {
+                closeHelpPopover(false);
+              } else {
+                openHelpPopover(btn, true);
+              }
+            });
+          }
+
+          document.addEventListener('click', function (event) {
+            if (!dom.helpPopover.hidden && !dom.helpPopover.contains(event.target)) {
+              closeHelpPopover(false);
+            }
+          });
+
+          document.addEventListener('keydown', function (event) {
+            if (event.key === 'Escape' && !dom.helpPopover.hidden) {
+              event.preventDefault();
+              closeHelpPopover(true);
+            }
+          });
+
+          window.addEventListener('resize', function () {
+            if (activeHelpBtn && !dom.helpPopover.hidden) {
+              positionHelpPopover(activeHelpBtn);
+            }
+          });
+
+          window.addEventListener('scroll', function () {
+            if (activeHelpBtn && !dom.helpPopover.hidden) {
+              const btnRect = activeHelpBtn.getBoundingClientRect();
+              if (btnRect.bottom < 0 || btnRect.top > window.innerHeight) {
+                closeHelpPopover(false);
+              } else {
+                positionHelpPopover(activeHelpBtn);
+              }
+            }
+          }, { passive: true });
+        }
+
+        function init() {
+          dom = collectDom();
+          const keys = Object.keys(PARAM_SPECS);
+          for (let i = 0; i < keys.length; i += 1) {
+            const key = keys[i];
+            syncControlPair(key, state[key]);
+          }
+          dom.checkIndexContributions.checked = state.indexContributions;
+          renderTaxControls();
+          renderPresets();
+          bindEvents();
+          recalculate();
+        }
+
+        return Object.freeze({
+          init,
+          getState: function () {
+            return Object.assign({}, state);
+          },
+          applyPreset,
+          resetDefaults,
+          copySummaryToClipboard
+        });
+      })();
+
+      if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', UIController.init);
+      } else {
+        UIController.init();
+      }
     })();
   </script>
 </body>
