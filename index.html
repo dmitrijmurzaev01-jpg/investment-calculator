@@ -8,7 +8,704 @@
 <body>
   <main>
     <h1>Калькулятор долгосрочного капитала</h1>
-    <p>Каркас репозитория готов (v0.0-init). Разработка начнётся на Этапе 1.</p>
+    <p>Этап 2 (stage-2-core): финансовое ядро FinanceCore загружено. Вёрстка добавляется на Этапе 3.</p>
   </main>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // === BEGIN: FINANCE_CORE ===
+      const DEFAULT_DISPLAY_MODE = 'real';
+
+      const CONFIG = Object.freeze({
+        defaultDisplayMode: DEFAULT_DISPLAY_MODE,
+        swr: 0.04,
+        warningYieldThreshold: 0.22,
+
+        ndfl: Object.freeze({
+          baseRate: 0.13,
+          highRate: 0.15,
+          highRateThreshold: 2400000
+        }),
+
+        ldv: Object.freeze({
+          minYears: 3,
+          limitPerYear: 3000000,
+          useLotTracking: true
+        }),
+
+        iis3: Object.freeze({
+          minYears: 5,
+          deductionBaseLimit: 400000,
+          deductionRate: 0.13,
+          deductionLagMonths: 3,
+          profitExemptionLimit: 30000000
+        }),
+
+        deposit: Object.freeze({
+          spreadOverInflation: 0.015,
+          annualTaxFreeLimit: 180000,
+          taxRate: 0.13
+        }),
+
+        presets: Object.freeze({
+          conservative: Object.freeze({
+            id: 'conservative',
+            label: 'Консервативная (ОФЗ)',
+            shortLabel: 'ОФЗ',
+            nominalReturn: 0.12,
+            annualFee: 0.003,
+            tags: Object.freeze(['ОФЗ 70%', 'Корп. облигации 20%', 'Денежный рынок 10%'])
+          }),
+          balanced: Object.freeze({
+            id: 'balanced',
+            label: 'Сбалансированная (50/50)',
+            shortLabel: 'Баланс',
+            nominalReturn: 0.14,
+            annualFee: 0.008,
+            tags: Object.freeze(['Акции РФ 50%', 'ОФЗ 35%', 'Корп. облигации 15%'])
+          }),
+          aggressive: Object.freeze({
+            id: 'aggressive',
+            label: 'Агрессивная (Акции)',
+            shortLabel: 'Акции',
+            nominalReturn: 0.18,
+            annualFee: 0.01,
+            tags: Object.freeze(['Акции роста и дивидендные 85%', 'ОФЗ 15%'])
+          })
+        }),
+
+        customPresetTag: 'Пользовательская настройка портфеля',
+
+        inputBounds: Object.freeze({
+          startCapital:        Object.freeze({ min: 0,    max: 10000000, step: 10000 }),
+          monthlyContribution: Object.freeze({ min: 0,    max: 500000,   step: 1000 }),
+          years:               Object.freeze({ min: 1,    max: 40,       step: 1 }),
+          nominalReturn:       Object.freeze({ min: 0.01, max: 0.35,     step: 0.005 }),
+          inflationRate:       Object.freeze({ min: 0.00, max: 0.25,     step: 0.005 }),
+          annualFee:           Object.freeze({ min: 0.00, max: 0.05,     step: 0.001 })
+        }),
+
+        defaults: Object.freeze({
+          startCapital: 100000,
+          monthlyContribution: 15000,
+          indexContributions: true,
+          years: 15,
+          nominalReturn: 0.14,
+          inflationRate: 0.07,
+          annualFee: 0.008,
+          taxMode: 'broker',
+          useIis3Deduction: true,
+          displayMode: DEFAULT_DISPLAY_MODE,
+          activePreset: 'balanced'
+        }),
+
+        monthsShort: Object.freeze(['Я', 'Ф', 'М', 'А', 'М', 'И', 'И', 'А', 'С', 'О', 'Н', 'Д']),
+        monthsFull: Object.freeze([
+          'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
+          'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'
+        ])
+      });
+
+      const FinanceCore = (function () {
+        const VALID_TAX_MODES = new Set(['broker', 'ldv', 'iis3']);
+
+        function toFinite(value, fallback) {
+          const num = Number(value);
+          return Number.isFinite(num) ? num : fallback;
+        }
+
+        function normalizeInput(rawInput, config) {
+          const src = rawInput && typeof rawInput === 'object' ? rawInput : {};
+          const d = config.defaults;
+          const startCapital = Math.max(0, toFinite(src.startCapital, d.startCapital));
+          const monthlyContribution = Math.max(0, toFinite(src.monthlyContribution, d.monthlyContribution));
+          const indexContributions = typeof src.indexContributions === 'boolean'
+            ? src.indexContributions
+            : d.indexContributions;
+          const years = Math.max(1, Math.round(toFinite(src.years, d.years)));
+          const nominalReturn = Math.max(-0.99, toFinite(src.nominalReturn, d.nominalReturn));
+          const inflationRate = Math.max(0, toFinite(src.inflationRate, d.inflationRate));
+          const annualFee = Math.min(0.99, Math.max(0, toFinite(src.annualFee, d.annualFee)));
+          const taxMode = VALID_TAX_MODES.has(src.taxMode) ? src.taxMode : d.taxMode;
+          const useIis3Deduction = typeof src.useIis3Deduction === 'boolean'
+            ? src.useIis3Deduction
+            : d.useIis3Deduction;
+          const displayMode = src.displayMode === 'nominal' || src.displayMode === 'real'
+            ? src.displayMode
+            : d.displayMode;
+          const activePreset = typeof src.activePreset === 'string' ? src.activePreset : d.activePreset;
+
+          return {
+            startCapital,
+            monthlyContribution,
+            indexContributions,
+            years,
+            nominalReturn,
+            inflationRate,
+            annualFee,
+            taxMode,
+            useIis3Deduction,
+            displayMode,
+            activePreset
+          };
+        }
+
+        /**
+         * Прогрессивный НДФЛ с жёсткой защитой от отрицательного налога.
+         */
+        function calcNdfl(taxableProfit, config = CONFIG) {
+          const taxable = Math.max(0, Number.isFinite(taxableProfit) ? taxableProfit : 0);
+          const basePart = Math.min(taxable, config.ndfl.highRateThreshold);
+          const highPart = Math.max(0, taxable - config.ndfl.highRateThreshold);
+          return basePart * config.ndfl.baseRate + highPart * config.ndfl.highRate;
+        }
+
+        /**
+         * Внутренний расчёт налога для одной кривой (с комиссиями или эталона без комиссий).
+         */
+        function computeCurveTax(balance, nav, lots, ownContrib, receivedDed, taxMode, month, config) {
+          if (taxMode === 'broker') {
+            return {
+              tax: calcNdfl(balance - ownContrib, config),
+              isTaxBenefitActive: false
+            };
+          }
+
+          if (taxMode === 'ldv') {
+            const minMonths = config.ldv.minYears * 12;
+            const totalProfit = balance - ownContrib;
+
+            if (month < minMonths) {
+              return {
+                tax: calcNdfl(totalProfit, config),
+                isTaxBenefitActive: false
+              };
+            }
+
+            if (config.ldv.useLotTracking) {
+              let qualifiedProfit = 0;
+              let maxMonthsHeld = 0;
+
+              for (let i = 0; i < lots.length; i += 1) {
+                const lot = lots[i];
+                const monthsHeld = month - lot.month + 1;
+                if (monthsHeld >= minMonths) {
+                  qualifiedProfit += lot.units * nav - lot.cost;
+                  if (monthsHeld > maxMonthsHeld) {
+                    maxMonthsHeld = monthsHeld;
+                  }
+                }
+              }
+
+              const maxFullYearsHeld = Math.floor(maxMonthsHeld / 12);
+              const ldvLimit = config.ldv.limitPerYear * maxFullYearsHeld;
+              const exemptProfit = Math.min(Math.max(0, qualifiedProfit), ldvLimit);
+              const taxableProfit = Math.max(0, totalProfit - exemptProfit);
+
+              return {
+                tax: calcNdfl(taxableProfit, config),
+                isTaxBenefitActive: maxMonthsHeld >= minMonths
+              };
+            }
+
+            const maxFullYearsHeld = Math.floor(month / 12);
+            const ldvLimit = config.ldv.limitPerYear * maxFullYearsHeld;
+            const exemptProfit = Math.min(Math.max(0, totalProfit), ldvLimit);
+
+            return {
+              tax: calcNdfl(Math.max(0, totalProfit - exemptProfit), config),
+              isTaxBenefitActive: ownContrib > 0
+            };
+          }
+
+          // taxMode === 'iis3'
+          const minMonths = config.iis3.minYears * 12;
+          const investProfit = balance - ownContrib - receivedDed;
+
+          if (month < minMonths) {
+            return {
+              tax: calcNdfl(investProfit, config),
+              isTaxBenefitActive: false
+            };
+          }
+
+          const taxableProfit = Math.max(0, investProfit - config.iis3.profitExemptionLimit);
+          return {
+            tax: calcNdfl(taxableProfit, config),
+            isTaxBenefitActive: ownContrib > 0
+          };
+        }
+
+        /**
+         * Единая функция расчёта ликвидационной стоимости на конец месяца month.
+         * Применяется и для промежуточных точек графика/таблицы, и для финала.
+         */
+        function evaluateLiquidation(snapshot, month, inputState, config = CONFIG) {
+          const taxMode = inputState.taxMode;
+
+          const mainTaxRes = computeCurveTax(
+            snapshot.paperBalanceNominal,
+            snapshot.nav,
+            snapshot.lots,
+            snapshot.cumOwnContributionsNominal,
+            snapshot.cumReceivedDeductionsNominal,
+            taxMode,
+            month,
+            config
+          );
+
+          const noFeeTaxRes = computeCurveTax(
+            snapshot.paperBalanceNoFeeNominal,
+            snapshot.navNoFee,
+            snapshot.lotsNoFee,
+            snapshot.cumOwnContributionsNominal,
+            snapshot.cumReceivedDeductionsNominal,
+            taxMode,
+            month,
+            config
+          );
+
+          if (taxMode === 'iis3') {
+            const minMonths = config.iis3.minYears * 12;
+
+            if (month < minMonths) {
+              const returnedDeductionsNominal = snapshot.cumReceivedDeductionsNominal;
+              return {
+                liquidationNominal: snapshot.paperBalanceNominal - returnedDeductionsNominal - mainTaxRes.tax,
+                taxNominal: mainTaxRes.tax,
+                paperBalanceNominal: snapshot.paperBalanceNominal,
+                totalTaxDeductionsNominal: 0,
+                receivedDeductionsNominal: 0,
+                pendingDeductionsNominal: 0,
+                returnedDeductionsNominal,
+                isTaxBenefitActive: false,
+                noFeeLiquidationNominal: snapshot.paperBalanceNoFeeNominal - returnedDeductionsNominal - noFeeTaxRes.tax,
+                noFeeTaxNominal: noFeeTaxRes.tax
+              };
+            }
+
+            const receivedDeductionsNominal = snapshot.cumReceivedDeductionsNominal;
+            const pendingDeductionsNominal = snapshot.pendingDeductionsNominal;
+            return {
+              liquidationNominal: snapshot.paperBalanceNominal + pendingDeductionsNominal - mainTaxRes.tax,
+              taxNominal: mainTaxRes.tax,
+              paperBalanceNominal: snapshot.paperBalanceNominal,
+              totalTaxDeductionsNominal: receivedDeductionsNominal + pendingDeductionsNominal,
+              receivedDeductionsNominal,
+              pendingDeductionsNominal,
+              returnedDeductionsNominal: 0,
+              isTaxBenefitActive: mainTaxRes.isTaxBenefitActive,
+              noFeeLiquidationNominal: snapshot.paperBalanceNoFeeNominal + pendingDeductionsNominal - noFeeTaxRes.tax,
+              noFeeTaxNominal: noFeeTaxRes.tax
+            };
+          }
+
+          return {
+            liquidationNominal: snapshot.paperBalanceNominal - mainTaxRes.tax,
+            taxNominal: mainTaxRes.tax,
+            paperBalanceNominal: snapshot.paperBalanceNominal,
+            totalTaxDeductionsNominal: 0,
+            receivedDeductionsNominal: 0,
+            pendingDeductionsNominal: 0,
+            returnedDeductionsNominal: 0,
+            isTaxBenefitActive: mainTaxRes.isTaxBenefitActive,
+            noFeeLiquidationNominal: snapshot.paperBalanceNoFeeNominal - noFeeTaxRes.tax,
+            noFeeTaxNominal: noFeeTaxRes.tax
+          };
+        }
+
+        /**
+         * Помесячная симуляция портфеля (annuity due, float64, параллельный эталон без комиссий).
+         */
+        function simulatePortfolio(rawInput, config = CONFIG) {
+          const input = normalizeInput(rawInput, config);
+          const totalMonths = input.years * 12;
+
+          // Геометрические эффективные месячные ставки
+          const rMonth = Math.pow(1 + input.nominalReturn, 1 / 12) - 1;
+          const feeMonth = 1 - Math.pow(1 - input.annualFee, 1 / 12);
+          const netGrowthFactor = (1 + rMonth) * (1 - feeMonth);
+          const grossGrowthFactor = 1 + rMonth;
+
+          let balance = 0;
+          let balanceNoFee = 0;
+          let currentContribution = input.monthlyContribution;
+
+          let nav = 1.0;
+          let navNoFee = 1.0;
+          const lots = [];
+          const lotsNoFee = [];
+
+          // Очередь отложенных налоговых вычетов ИИС-3: { targetMonth, amount }
+          const scheduledDeductions = [];
+
+          let cumOwnContributionsNominal = 0;
+          let cumOwnContributionsReal = 0;
+          let cumReceivedDeductionsNominal = 0;
+          let cumReceivedDeductionsReal = 0;
+
+          let yearlyOwnContributionsNominal = 0;
+          let yearlyOwnContributionsReal = 0;
+
+          const monthlySeries = [];
+          const yearlyRows = [];
+
+          let lastEval = null;
+
+          for (let t = 1; t <= totalMonths; t += 1) {
+            const year = Math.ceil(t / 12);
+
+            // 1. Ежегодная индексация пополнения в начале 2-го и последующих лет
+            if (input.indexContributions && t > 1 && (t - 1) % 12 === 0) {
+              currentContribution *= 1 + input.inflationRate;
+            }
+
+            // Коэффициенты инфляции: начало месяца (t - 1) для платежей annuity due, конец месяца (t) для балансов
+            const inflationFactorStart = Math.pow(1 + input.inflationRate, (t - 1) / 12);
+            const inflationFactorEnd = Math.pow(1 + input.inflationRate, t / 12);
+
+            // Собственный взнос в начале месяца t (в месяце 1 включает стартовый капитал)
+            const contributionNominal = (t === 1 ? input.startCapital : 0) + currentContribution;
+            const contributionReal = contributionNominal / inflationFactorStart;
+
+            // 2. Поступление запланированного налогового вычета ИИС-3 в начале месяца t
+            let deductionInflowNominal = 0;
+            if (input.taxMode === 'iis3' && input.useIis3Deduction) {
+              for (let i = 0; i < scheduledDeductions.length; i += 1) {
+                if (scheduledDeductions[i].targetMonth === t) {
+                  deductionInflowNominal += scheduledDeductions[i].amount;
+                }
+              }
+            }
+            const deductionInflowReal = deductionInflowNominal / inflationFactorStart;
+
+            // Фиксация партий для ЛДВ (по цене условного пая на начало месяца)
+            if (contributionNominal > 0) {
+              lots.push({
+                month: t,
+                units: contributionNominal / nav,
+                cost: contributionNominal
+              });
+              lotsNoFee.push({
+                month: t,
+                units: contributionNominal / navNoFee,
+                cost: contributionNominal
+              });
+            }
+
+            cumOwnContributionsNominal += contributionNominal;
+            cumOwnContributionsReal += contributionReal;
+            yearlyOwnContributionsNominal += contributionNominal;
+            yearlyOwnContributionsReal += contributionReal;
+
+            cumReceivedDeductionsNominal += deductionInflowNominal;
+            cumReceivedDeductionsReal += deductionInflowReal;
+
+            // 3. Рост капитала за месяц с геометрическим удержанием комиссий
+            balance = (balance + contributionNominal + deductionInflowNominal) * netGrowthFactor;
+            nav *= netGrowthFactor;
+
+            // 4. Параллельный эталон без комиссий с идентичными взносами и вычетами
+            balanceNoFee = (balanceNoFee + contributionNominal + deductionInflowNominal) * grossGrowthFactor;
+            navNoFee *= grossGrowthFactor;
+
+            monthlySeries.push({
+              month: t,
+              year,
+              inflationFactor: inflationFactorEnd,
+              inflationFactorStart,
+              contributionNominal,
+              contributionReal,
+              deductionInflowNominal,
+              deductionInflowReal,
+              cumOwnContributionsNominal,
+              cumOwnContributionsReal,
+              cumReceivedDeductionsNominal,
+              cumReceivedDeductionsReal,
+              paperBalanceNominal: balance,
+              paperBalanceNoFeeNominal: balanceNoFee,
+              nav
+            });
+
+            // Итоги календарного года (конец каждого 12-го месяца)
+            if (t % 12 === 0) {
+              // Постановка в очередь вычета ИИС-3 строго по собственным взносам за год (без рекурсии)
+              if (input.taxMode === 'iis3' && input.useIis3Deduction) {
+                const yearlyBase = Math.min(yearlyOwnContributionsNominal, config.iis3.deductionBaseLimit);
+                const scheduledAmount = yearlyBase * config.iis3.deductionRate;
+                if (scheduledAmount > 0) {
+                  scheduledDeductions.push({
+                    targetMonth: t + config.iis3.deductionLagMonths,
+                    amount: scheduledAmount
+                  });
+                }
+              }
+
+              // Сумма ещё не зачисленных вычетов (ожидаемый возврат к получению)
+              let pendingDeductionsNominal = 0;
+              if (input.taxMode === 'iis3' && input.useIis3Deduction) {
+                for (let i = 0; i < scheduledDeductions.length; i += 1) {
+                  if (scheduledDeductions[i].targetMonth > t) {
+                    pendingDeductionsNominal += scheduledDeductions[i].amount;
+                  }
+                }
+              }
+
+              const snapshot = {
+                paperBalanceNominal: balance,
+                paperBalanceNoFeeNominal: balanceNoFee,
+                cumOwnContributionsNominal,
+                cumReceivedDeductionsNominal,
+                pendingDeductionsNominal,
+                nav,
+                navNoFee,
+                lots,
+                lotsNoFee
+              };
+
+              const evalRes = evaluateLiquidation(snapshot, t, input, config);
+              lastEval = evalRes;
+
+              const grossProfitNoFeeNominal = balanceNoFee - cumOwnContributionsNominal - cumReceivedDeductionsNominal;
+              const grossFeeLossNominal = balanceNoFee - balance;
+
+              const isQualifiedIis3 = input.taxMode === 'iis3' && t >= config.iis3.minYears * 12;
+              const receivedDeductionsReal = isQualifiedIis3 ? cumReceivedDeductionsReal : 0;
+              const pendingDeductionsReal = isQualifiedIis3
+                ? evalRes.pendingDeductionsNominal / inflationFactorEnd
+                : 0;
+              const totalTaxDeductionsReal = receivedDeductionsReal + pendingDeductionsReal;
+
+              yearlyRows.push({
+                year,
+                month: t,
+                inflationFactor: inflationFactorEnd,
+                yearlyContributionNominal: yearlyOwnContributionsNominal,
+                yearlyContributionReal: yearlyOwnContributionsReal,
+                totalOwnContributionsNominal: cumOwnContributionsNominal,
+                totalOwnContributionsReal: cumOwnContributionsReal,
+                totalTaxDeductionsNominal: evalRes.totalTaxDeductionsNominal,
+                totalTaxDeductionsReal,
+                receivedDeductionsNominal: evalRes.receivedDeductionsNominal,
+                receivedDeductionsReal,
+                pendingDeductionsNominal: evalRes.pendingDeductionsNominal,
+                pendingDeductionsReal,
+                returnedDeductionsNominal: evalRes.returnedDeductionsNominal,
+                grossProfitNoFeeNominal,
+                grossProfitNoFeeReal: grossProfitNoFeeNominal / inflationFactorEnd,
+                grossFeeLossNominal,
+                grossFeeLossReal: grossFeeLossNominal / inflationFactorEnd,
+                taxAtCloseNominal: evalRes.taxNominal,
+                taxAtCloseReal: evalRes.taxNominal / inflationFactorEnd,
+                liquidationNominal: evalRes.liquidationNominal,
+                liquidationReal: evalRes.liquidationNominal / inflationFactorEnd,
+                paperBalanceNominal: evalRes.paperBalanceNominal,
+                paperBalanceReal: evalRes.paperBalanceNominal / inflationFactorEnd,
+                noFeeLiquidationNominal: evalRes.noFeeLiquidationNominal,
+                noFeeLiquidationReal: evalRes.noFeeLiquidationNominal / inflationFactorEnd,
+                isTaxBenefitActive: evalRes.isTaxBenefitActive
+              });
+
+              yearlyOwnContributionsNominal = 0;
+              yearlyOwnContributionsReal = 0;
+            }
+          }
+
+          const finalRow = yearlyRows[yearlyRows.length - 1];
+          const finalInflationFactor = finalRow.inflationFactor;
+          const realAnnualNetReturn =
+            ((1 + input.nominalReturn) * (1 - input.annualFee)) / (1 + input.inflationRate) - 1;
+
+          const netFeeDragNominal = finalRow.noFeeLiquidationNominal - finalRow.liquidationNominal;
+          const netFeeDragReal = netFeeDragNominal / finalInflationFactor;
+          const taxShieldNominal = finalRow.grossFeeLossNominal - netFeeDragNominal;
+          const taxShieldReal = taxShieldNominal / finalInflationFactor;
+
+          const summary = {
+            ownContributionsNominal: finalRow.totalOwnContributionsNominal,
+            ownContributionsReal: finalRow.totalOwnContributionsReal,
+            taxDeductionsNominal: finalRow.totalTaxDeductionsNominal,
+            taxDeductionsReal: finalRow.totalTaxDeductionsReal,
+            grossProfitNoFeeNominal: finalRow.grossProfitNoFeeNominal,
+            grossProfitNoFeeReal: finalRow.grossProfitNoFeeReal,
+            grossFeeLossNominal: finalRow.grossFeeLossNominal,
+            grossFeeLossReal: finalRow.grossFeeLossReal,
+            taxPaidNominal: finalRow.taxAtCloseNominal,
+            taxPaidReal: finalRow.taxAtCloseReal,
+            finalCapitalNominal: finalRow.liquidationNominal,
+            finalCapitalReal: finalRow.liquidationReal,
+            paperBalanceNominal: finalRow.paperBalanceNominal,
+            paperBalanceReal: finalRow.paperBalanceReal,
+            realAnnualNetReturn,
+            netIncomeNominal:
+              finalRow.liquidationNominal - finalRow.totalOwnContributionsNominal - finalRow.totalTaxDeductionsNominal,
+            netIncomeReal:
+              finalRow.liquidationReal - finalRow.totalOwnContributionsReal - finalRow.totalTaxDeductionsReal,
+            pendingDeductionsNominal: finalRow.pendingDeductionsNominal,
+            pendingDeductionsReal: finalRow.pendingDeductionsReal,
+            finalInflationFactor,
+            isTaxBenefitActive: lastEval ? lastEval.isTaxBenefitActive : false
+          };
+
+          const noFeeComparison = {
+            finalAfterTaxNominal: finalRow.noFeeLiquidationNominal,
+            finalAfterTaxReal: finalRow.noFeeLiquidationReal,
+            netFeeDragNominal,
+            netFeeDragReal,
+            taxShieldNominal,
+            taxShieldReal
+          };
+
+          return {
+            monthlySeries,
+            yearlyRows,
+            summary,
+            noFeeComparison
+          };
+        }
+
+        /**
+         * Симметричный банковский вклад-бенчмарк:
+         * те же пополнения и индексация, ставка max(0, infl + spread), ежегодный налог сверх лимита.
+         */
+        function simulateDepositBenchmark(rawInput, config = CONFIG) {
+          const input = normalizeInput(rawInput, config);
+          const totalMonths = input.years * 12;
+          const depositRate = Math.max(0, input.inflationRate + config.deposit.spreadOverInflation);
+          const rMonth = Math.pow(1 + depositRate, 1 / 12) - 1;
+
+          let balance = 0;
+          let currentContribution = input.monthlyContribution;
+          let yearlyInterest = 0;
+          let totalTaxNominal = 0;
+
+          for (let t = 1; t <= totalMonths; t += 1) {
+            if (input.indexContributions && t > 1 && (t - 1) % 12 === 0) {
+              currentContribution *= 1 + input.inflationRate;
+            }
+
+            const inflow = (t === 1 ? input.startCapital : 0) + currentContribution;
+            const base = balance + inflow;
+            const monthInterest = base * rMonth;
+
+            balance = base + monthInterest;
+            yearlyInterest += monthInterest;
+
+            if (t % 12 === 0) {
+              const taxableInterest = Math.max(0, yearlyInterest - config.deposit.annualTaxFreeLimit);
+              const yearTax = taxableInterest * config.deposit.taxRate;
+              balance -= yearTax;
+              totalTaxNominal += yearTax;
+              yearlyInterest = 0;
+            }
+          }
+
+          const finalInflationFactor = Math.pow(1 + input.inflationRate, input.years);
+          return {
+            finalNominal: balance,
+            finalReal: balance / finalInflationFactor,
+            depositRate,
+            totalTaxNominal
+          };
+        }
+
+        function buildWarnings(input, summary, config) {
+          const warnings = [];
+
+          if (input.taxMode === 'ldv' && input.years < config.ldv.minYears) {
+            warnings.push({
+              code: 'LDV_EARLY_CLOSE',
+              severity: 'ochre',
+              showInWarningsBanner: true,
+              message: `Срок меньше ${config.ldv.minYears} лет: льгота ЛДВ не действует, применяется стандартный НДФЛ.`
+            });
+          }
+
+          if (input.taxMode === 'iis3' && input.years < config.iis3.minYears) {
+            warnings.push({
+              code: 'IIS3_EARLY_CLOSE',
+              severity: 'ochre',
+              showInWarningsBanner: true,
+              message: `Срок меньше ${config.iis3.minYears} лет: льгота ИИС-3 не действует, вычеты возвращаются государству, прибыль облагается НДФЛ.`
+            });
+          }
+
+          if (input.nominalReturn > config.warningYieldThreshold) {
+            const pct = Math.round(config.warningYieldThreshold * 100);
+            warnings.push({
+              code: 'HIGH_YIELD',
+              severity: 'ochre',
+              showInWarningsBanner: true,
+              message: `Доходность выше ${pct}% годовых на длинном горизонте связана с повышенным риском и исторически трудно достижима на широком рынке.`
+            });
+          }
+
+          if (summary.realAnnualNetReturn < 0) {
+            warnings.push({
+              code: 'NEGATIVE_REAL_RETURN',
+              severity: 'danger',
+              showInWarningsBanner: false,
+              message: 'Ожидаемая доходность после комиссий ниже инфляции: покупательная способность капитала снижается.'
+            });
+          }
+
+          if (input.startCapital === 0 && input.monthlyContribution === 0) {
+            warnings.push({
+              code: 'ZERO_CAPITAL',
+              severity: 'info',
+              showInWarningsBanner: false,
+              message: 'Укажите стартовый капитал или ежемесячное пополнение.'
+            });
+          }
+
+          return warnings;
+        }
+
+        /**
+         * Главная точка входа финансового ядра: возвращает полный CalculationResult.
+         */
+        function buildComparison(rawInput, config = CONFIG) {
+          const input = normalizeInput(rawInput, config);
+          const portfolio = simulatePortfolio(input, config);
+          const depositRaw = simulateDepositBenchmark(input, config);
+
+          const depositBenchmark = {
+            finalNominal: depositRaw.finalNominal,
+            finalReal: depositRaw.finalReal,
+            diffNominal: portfolio.summary.finalCapitalNominal - depositRaw.finalNominal,
+            diffReal: portfolio.summary.finalCapitalReal - depositRaw.finalReal,
+            depositRate: depositRaw.depositRate,
+            totalTaxNominal: depositRaw.totalTaxNominal
+          };
+
+          const monthlyRentReal = (portfolio.summary.finalCapitalReal * config.swr) / 12;
+          const warnings = buildWarnings(input, portfolio.summary, config);
+
+          return {
+            monthlySeries: portfolio.monthlySeries,
+            yearlyRows: portfolio.yearlyRows,
+            summary: portfolio.summary,
+            noFeeComparison: portfolio.noFeeComparison,
+            depositBenchmark,
+            monthlyRentReal,
+            warnings
+          };
+        }
+
+        return Object.freeze({
+          calcNdfl,
+          evaluateLiquidation,
+          simulatePortfolio,
+          simulateDepositBenchmark,
+          buildComparison
+        });
+      })();
+      // === END: FINANCE_CORE ===
+
+      window.__CALC_CORE__ = Object.freeze({ CONFIG, FinanceCore });
+    })();
+  </script>
 </body>
 </html>
