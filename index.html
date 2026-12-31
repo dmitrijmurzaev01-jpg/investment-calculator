@@ -2,14 +2,2492 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Калькулятор долгосрочного капитала</title>
+  <style>
+    :root {
+      /* Поверхности (3 слоя глубины) */
+      --bg-page: #F8F7F3;
+      --bg-card: #FFFFFF;
+      --bg-surface-soft: #F3F1EB;
+      --border-subtle: #E6E3DA;
+      --border-hover: #D5CFC1;
+
+      /* Текст */
+      --text-primary: #1E211F;
+      --text-secondary: #5C615C;
+      --text-subtle: #6E726D;
+
+      /* Основной акцент: хвойный зелёный */
+      --accent: #356843;
+      --accent-hover: #2A5436;
+      --accent-soft: #EAF1EC;
+      --accent-border: #C9DDD0;
+      --accent-bar: #9BB8A3;
+
+      /* Второй акцент: приглушённая охра */
+      --ochre: #C2955B;
+      --ochre-soft: #F7F0E4;
+      --ochre-border: #E6D2B5;
+      --ochre-text: #7D5A2A;
+
+      /* Семантика и графики */
+      --series-contrib: #2D6F74;
+      --series-contrib-soft: #E9F2F2;
+      --danger: #B34136;
+      --danger-soft: #FAEDEB;
+      --danger-text: #963329;
+
+      /* Шрифты */
+      --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Отступы (шаг 4 px) */
+      --space-1: 4px;
+      --space-2: 8px;
+      --space-3: 12px;
+      --space-4: 16px;
+      --space-5: 20px;
+      --space-6: 24px;
+      --space-8: 32px;
+
+      /* Радиусы и глубина */
+      --radius-card: 20px;
+      --radius-inner: 14px;
+      --radius-input: 10px;
+      --radius-pill: 999px;
+      --shadow-card: 0 4px 20px rgba(30, 33, 31, 0.04), 0 1px 2px rgba(30, 33, 31, 0.03);
+      --shadow-tooltip: 0 8px 24px rgba(30, 33, 31, 0.10), 0 1px 4px rgba(30, 33, 31, 0.05);
+
+      /* Макет */
+      --container-max: 1400px;
+      --sidebar-w: 320px;
+      --layout-gap: 20px;
+
+      /* Переходы и слои */
+      --ease: 160ms ease;
+      --z-tooltip: 20;
+      --z-popover: 30;
+      --z-toast: 50;
+    }
+
+    *,
+    *::before,
+    *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      -webkit-text-size-adjust: 100%;
+      overflow-x: clip;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.5;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button,
+    input,
+    select {
+      font-family: var(--font-sans);
+      color: inherit;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Общий контейнер */
+    .app-shell {
+      max-width: var(--container-max);
+      margin: 0 auto;
+      padding: var(--space-4) var(--space-6) calc(var(--space-8) + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    /* Шапка */
+    .app-header {
+      min-height: 56px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-4);
+      flex-wrap: wrap;
+    }
+
+    .app-title {
+      margin: 0;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+
+    .segmented-control {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      padding: var(--space-1);
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+    }
+
+    .segmented-btn {
+      appearance: none;
+      height: 32px;
+      padding: 0 var(--space-3);
+      border: 1px solid transparent;
+      border-radius: var(--radius-pill);
+      background-color: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--ease), color var(--ease), border-color var(--ease);
+    }
+
+    .segmented-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .segmented-btn[aria-checked="true"] {
+      background-color: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: var(--accent);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      flex-wrap: wrap;
+    }
+
+    /* Единственная сплошная основная кнопка на экране */
+    .btn-primary {
+      appearance: none;
+      height: 40px;
+      padding: 0 var(--space-4);
+      border: 1px solid var(--accent);
+      border-radius: var(--radius-pill);
+      background-color: var(--accent);
+      color: var(--bg-card);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--ease), border-color var(--ease);
+    }
+
+    .btn-primary:hover {
+      background-color: var(--accent-hover);
+      border-color: var(--accent-hover);
+    }
+
+    /* Нейтральная контурная кнопка */
+    .btn-secondary {
+      appearance: none;
+      height: 40px;
+      padding: 0 var(--space-4);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: color var(--ease), border-color var(--ease);
+    }
+
+    .btn-secondary:hover {
+      color: var(--text-primary);
+      border-color: var(--border-hover);
+    }
+
+    /* Компактная сводка параметров (только для @media print) */
+    .print-params-summary {
+      display: none;
+    }
+
+    /* Внешняя белая карточка: только тень, без border */
+    .card {
+      background-color: var(--bg-card);
+      border-radius: var(--radius-card);
+      box-shadow: var(--shadow-card);
+      border: none;
+    }
+
+    .section-title {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+    }
+
+    /* Основная 2-колоночная сетка */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
+      gap: var(--layout-gap);
+      align-items: start;
+    }
+
+    .main-column {
+      display: flex;
+      flex-direction: column;
+      gap: var(--layout-gap);
+      min-width: 0;
+    }
+
+    /* Левая панель параметров */
+    .params-panel {
+      padding: var(--space-4) var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      position: sticky;
+      top: var(--space-4);
+    }
+
+    .preset-block {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .preset-group {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
+
+    .preset-btn {
+      appearance: none;
+      height: 36px;
+      padding: 0 var(--space-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      transition: background-color var(--ease), color var(--ease), border-color var(--ease);
+    }
+
+    .preset-btn:hover {
+      color: var(--text-primary);
+      border-color: var(--border-hover);
+    }
+
+    .preset-btn[aria-pressed="true"] {
+      background-color: var(--accent-soft);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .preset-tags-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: var(--space-1) 10px;
+      border-radius: var(--radius-pill);
+      background-color: var(--bg-surface-soft);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.3;
+    }
+
+    /* Поля параметров и ползунки */
+    .params-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+    }
+
+    .param-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .param-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .param-label {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.3;
+      color: var(--text-secondary);
+    }
+
+    .input-unit-wrap {
+      width: 114px;
+      height: 34px;
+      padding: 0 10px;
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-1);
+      flex-shrink: 0;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-input);
+      transition: border-color var(--ease);
+    }
+
+    .input-unit-wrap:hover {
+      border-color: var(--border-hover);
+    }
+
+    .input-unit-wrap:focus-within {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+
+    .number-input {
+      width: 100%;
+      min-width: 0;
+      border: none;
+      padding: 0;
+      background: transparent;
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 600;
+      line-height: 1.2;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      outline: none;
+      box-shadow: none;
+    }
+
+    .input-unit {
+      flex-shrink: 0;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    /* Ползунок */
+    .range-input {
+      position: relative;
+      z-index: 1;
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 6px;
+      margin: 6px 0 2px;
+      border-radius: var(--radius-pill);
+      background: linear-gradient(
+        to right,
+        var(--accent) 0%,
+        var(--accent) var(--range-pct, 0%),
+        var(--border-subtle) var(--range-pct, 0%),
+        var(--border-subtle) 100%
+      );
+      cursor: pointer;
+    }
+
+    .range-input::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background-color: var(--bg-card);
+      border: 2px solid var(--accent);
+      box-shadow: 0 1px 3px rgba(30, 33, 31, 0.16);
+      cursor: pointer;
+      transition: transform var(--ease), border-color var(--ease);
+    }
+
+    .range-input::-moz-range-thumb {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background-color: var(--bg-card);
+      border: 2px solid var(--accent);
+      box-shadow: 0 1px 3px rgba(30, 33, 31, 0.16);
+      cursor: pointer;
+      transition: transform var(--ease), border-color var(--ease);
+    }
+
+    .range-input::-moz-range-track {
+      height: 6px;
+      border-radius: var(--radius-pill);
+      background: transparent;
+    }
+
+    /* Чекбоксы */
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: var(--space-2);
+      min-height: 28px;
+      cursor: pointer;
+    }
+
+    .checkbox-input {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      flex-shrink: 0;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .checkbox-label {
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.35;
+      color: var(--text-primary);
+    }
+
+    /* Строка «Цена комиссий» */
+    .fee-drag-line {
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+      padding-top: 2px;
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.35;
+      color: var(--danger);
+    }
+
+    .fee-drag-text {
+      display: inline-flex;
+      align-items: baseline;
+      gap: var(--space-1);
+      flex-wrap: wrap;
+    }
+
+    /* Селект налогового режима */
+    .select-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .tax-select {
+      width: 100%;
+      height: 40px;
+      padding: 0 var(--space-3);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-input);
+      background-color: var(--bg-card);
+      color: var(--text-primary);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.3;
+      cursor: pointer;
+      transition: border-color var(--ease);
+    }
+
+    .tax-select:hover {
+      border-color: var(--border-hover);
+    }
+
+    .tax-select:focus {
+      border-color: var(--accent);
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: none;
+    }
+
+    /* Контейнер охровых плашек предупреждений */
+    .warnings-container {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .warnings-container:empty {
+      display: none;
+    }
+
+    .warning-banner {
+      padding: 10px var(--space-3);
+      border-radius: var(--radius-inner);
+      background-color: var(--ochre-soft);
+      border: 1px solid var(--ochre-border);
+      color: var(--ochre-text);
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1.4;
+    }
+
+    /* Круглые иконки-подсказки «?» */
+    .help-btn {
+      position: relative;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      padding: 0;
+      flex-shrink: 0;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-hover);
+      background-color: var(--bg-card);
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      transition: border-color var(--ease), color var(--ease), background-color var(--ease);
+    }
+
+    .help-btn::after {
+      content: "";
+      position: absolute;
+      inset: -8px -13px -14px -13px;
+    }
+
+    .fee-drag-line .help-btn::after {
+      top: -6px;
+      bottom: -12px;
+    }
+
+    .help-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+      background-color: var(--accent-soft);
+    }
+
+    /* Главная карточка: 4 KPI + основной график */
+    .primary-card {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: var(--space-3);
+    }
+
+    /* KPI 2–4: вложенная плитка #F3F1EB, строго без border */
+    .kpi-card {
+      padding: var(--space-3) 14px;
+      border-radius: var(--radius-inner);
+      background-color: var(--bg-surface-soft);
+      border: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      min-width: 0;
+    }
+
+    /* KPI 1: единственная карточка с тонкой хвойной рамкой #356843 */
+    .kpi-card--primary {
+      background-color: var(--bg-card);
+      border: 1.5px solid var(--accent);
+    }
+
+    .kpi-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-1);
+    }
+
+    .kpi-label {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      color: var(--text-secondary);
+    }
+
+    .kpi-value {
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1.15;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .kpi-card--primary .kpi-value {
+      font-size: 28px;
+      font-weight: 800;
+      line-height: 1.1;
+      letter-spacing: -0.02em;
+      color: var(--accent);
+    }
+
+    .kpi-value--danger {
+      color: var(--danger);
+    }
+
+    .kpi-card--primary .kpi-value--danger {
+      color: var(--danger);
+    }
+
+    /* Внутри #F3F1EB строго #5C615C (не #6E726D) */
+    .kpi-sub {
+      font-size: 12px;
+      font-weight: 400;
+      line-height: 1.3;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Основной график */
+    .main-chart-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-3);
+      min-width: 0;
+    }
+
+    .chart-header {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: var(--space-3);
+      flex-wrap: wrap;
+    }
+
+    .chart-subtitle {
+      font-size: 12px;
+      font-weight: 400;
+      color: var(--text-subtle);
+    }
+
+    .main-chart-wrap {
+      position: relative;
+      width: 100%;
+      height: 344px;
+      touch-action: pan-y;
+      background-color: var(--bg-card);
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .main-chart-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .main-chart-empty {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--space-4);
+      text-align: center;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      pointer-events: none;
+    }
+
+    .chart-tooltip {
+      position: absolute;
+      top: var(--space-3);
+      left: var(--space-3);
+      z-index: var(--z-tooltip);
+      min-width: 220px;
+      max-width: 280px;
+      padding: var(--space-3);
+      border-radius: 12px;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-tooltip);
+      font-size: 12px;
+      line-height: 1.4;
+      color: var(--text-primary);
+      pointer-events: none;
+    }
+
+    .main-chart-legend {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-4);
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--space-2);
+    }
+
+    .legend-swatch {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 24px;
+      height: 14px;
+      border-radius: 4px;
+    }
+
+    .legend-swatch--capital {
+      background-color: var(--accent-soft);
+    }
+
+    .legend-swatch--contrib {
+      background-color: var(--series-contrib-soft);
+    }
+
+    .legend-swatch--reference {
+      background-color: var(--ochre-soft);
+    }
+
+    .legend-line {
+      display: block;
+      width: 16px;
+      height: 0;
+    }
+
+    .legend-line--capital {
+      border-top: 2.5px solid var(--accent);
+    }
+
+    .legend-line--contrib {
+      border-top: 2px solid var(--series-contrib);
+    }
+
+    .legend-line--reference {
+      border-top: 1.5px dashed var(--ochre-text);
+    }
+
+    /* Нижний 2-колоночный блок: Сравнение со вкладом + Рента */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--layout-gap);
+      align-items: stretch;
+    }
+
+    .comparison-card,
+    .rent-card {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-4);
+      min-width: 0;
+    }
+
+    .comparison-tiles {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: var(--space-3);
+      flex: 1;
+    }
+
+    .comparison-tile {
+      padding: var(--space-4);
+      border-radius: var(--radius-inner);
+      border: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-2);
+      min-width: 0;
+    }
+
+    .comparison-tile--deposit {
+      background-color: var(--bg-surface-soft);
+    }
+
+    .comparison-tile--strategy {
+      background-color: var(--accent-soft);
+    }
+
+    .comparison-tile-label {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-secondary);
+    }
+
+    .comparison-tile-value {
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .comparison-tile--strategy .comparison-tile-value {
+      color: var(--accent);
+    }
+
+    .comparison-tile-sub {
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .comparison-badges {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--space-2);
+    }
+
+    .diff-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px var(--space-3);
+      border-radius: var(--radius-pill);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .diff-badge--positive {
+      background-color: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+    }
+
+    .diff-badge--negative {
+      background-color: var(--danger-soft);
+      border: 1px solid var(--danger-soft);
+      color: var(--danger-text);
+    }
+
+    /* Редкая пилюля активной налоговой льготы: охра #C2955B строго с #1E211F */
+    .tax-benefit-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 6px var(--space-3);
+      border-radius: var(--radius-pill);
+      background-color: var(--ochre);
+      color: var(--text-primary);
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+
+    /* Карточка ежемесячной ренты (Я–Д) */
+    .rent-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .rent-body {
+      display: grid;
+      grid-template-columns: 168px minmax(0, 1fr);
+      gap: var(--space-3);
+      align-items: stretch;
+      flex: 1;
+    }
+
+    .rent-summary-tile {
+      padding: var(--space-4);
+      border-radius: var(--radius-inner);
+      background-color: var(--bg-surface-soft);
+      border: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: var(--space-2);
+    }
+
+    .rent-monthly-value {
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.2;
+      letter-spacing: -0.01em;
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .rent-monthly-note {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--text-secondary);
+    }
+
+    .rent-chart-wrap {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      min-height: 146px;
+      touch-action: pan-y;
+    }
+
+    .rent-chart-bars {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 4px;
+      height: 136px;
+      align-items: end;
+      padding-top: var(--space-4);
+    }
+
+    .rent-bar-btn {
+      appearance: none;
+      height: 100%;
+      padding: 0;
+      border: none;
+      background: transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: flex-end;
+      gap: 6px;
+      cursor: pointer;
+    }
+
+    .rent-bar-track {
+      width: 100%;
+      flex: 1;
+      display: flex;
+      align-items: flex-end;
+    }
+
+    .rent-bar-fill {
+      width: 100%;
+      height: 78%;
+      border-radius: 6px 6px 0 0;
+      background-color: var(--accent-bar);
+      transition: background-color var(--ease);
+    }
+
+    .rent-bar-btn:hover .rent-bar-fill,
+    .rent-bar-btn:focus-visible .rent-bar-fill,
+    .rent-bar-btn.is-active .rent-bar-fill {
+      background-color: var(--accent);
+    }
+
+    .rent-bar-label {
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+      color: var(--text-secondary);
+    }
+
+    .rent-tooltip {
+      position: absolute;
+      top: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: var(--z-tooltip);
+      padding: 6px 10px;
+      border-radius: var(--radius-input);
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-tooltip);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    /* Сворачиваемая таблица детализации по годам */
+    .yearly-table-section {
+      overflow: hidden;
+    }
+
+    .table-toggle-btn {
+      appearance: none;
+      width: 100%;
+      min-height: 56px;
+      padding: var(--space-4) var(--space-5);
+      border: none;
+      background-color: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      font-size: 16px;
+      font-weight: 700;
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+      color: var(--text-primary);
+      text-align: left;
+      cursor: pointer;
+      transition: background-color var(--ease);
+    }
+
+    .table-toggle-btn:hover {
+      background-color: var(--bg-page);
+    }
+
+    .chevron-icon {
+      width: 18px;
+      height: 18px;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+      transition: transform var(--ease);
+    }
+
+    [aria-expanded="true"] .chevron-icon {
+      transform: rotate(180deg);
+    }
+
+    .print-only-heading {
+      display: none;
+    }
+
+    .yearly-table-panel {
+      border-top: 1px solid var(--border-subtle);
+    }
+
+    .yearly-table-scroll {
+      width: 100%;
+      overflow-x: auto;
+      scrollbar-width: thin;
+      scrollbar-color: var(--border-hover) var(--bg-surface-soft);
+    }
+
+    .yearly-table-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+
+    .yearly-table-scroll::-webkit-scrollbar-track {
+      background-color: var(--bg-surface-soft);
+      border-radius: var(--radius-pill);
+    }
+
+    .yearly-table-scroll::-webkit-scrollbar-thumb {
+      background-color: var(--border-hover);
+      border-radius: var(--radius-pill);
+    }
+
+    .yearly-table-scroll::-webkit-scrollbar-thumb:hover {
+      background-color: var(--text-secondary);
+    }
+
+    .yearly-table {
+      width: 100%;
+      border-collapse: separate;
+      border-spacing: 0;
+      font-size: 13px;
+      line-height: 1.35;
+      color: var(--text-primary);
+    }
+
+    .yearly-table th {
+      padding: 11px var(--space-3);
+      background-color: var(--bg-page);
+      border-bottom: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      text-align: right;
+      white-space: nowrap;
+      vertical-align: bottom;
+    }
+
+    .yearly-table th:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 2;
+      text-align: left;
+      padding-left: var(--space-5);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .yearly-table th:last-child,
+    .yearly-table td:last-child {
+      padding-right: var(--space-5);
+    }
+
+    .yearly-table td {
+      padding: 10px var(--space-3);
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: right;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+      background-color: var(--bg-card);
+      transition: background-color var(--ease);
+    }
+
+    .yearly-table td:first-child {
+      position: sticky;
+      left: 0;
+      z-index: 1;
+      text-align: left;
+      font-weight: 600;
+      padding-left: var(--space-5);
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .yearly-table tbody tr {
+      cursor: pointer;
+    }
+
+    .yearly-table tbody tr:hover td {
+      background-color: var(--bg-page);
+    }
+
+    .yearly-table tbody tr.is-selected td {
+      background-color: var(--accent-soft);
+    }
+
+    .yearly-table tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    .cell-danger {
+      color: var(--danger);
+    }
+
+    .cell-accent {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    /* Аккордеон FAQ */
+    .faq-section {
+      padding: var(--space-5);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+    }
+
+    .faq-list {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .faq-item {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .faq-item:last-child {
+      border-bottom: none;
+    }
+
+    .faq-btn {
+      appearance: none;
+      width: 100%;
+      min-height: 48px;
+      padding: var(--space-3) 0;
+      border: none;
+      background: transparent;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--space-3);
+      font-size: 14px;
+      font-weight: 600;
+      line-height: 1.4;
+      color: var(--text-primary);
+      text-align: left;
+      cursor: pointer;
+      transition: color var(--ease);
+    }
+
+    .faq-btn:hover {
+      color: var(--accent);
+    }
+
+    .faq-panel {
+      padding: 0 0 var(--space-4);
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-2);
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text-primary);
+    }
+
+    .faq-panel p {
+      margin: 0;
+    }
+
+    /* Моноширинный шрифт строго только в формулах и ключах CONFIG внутри FAQ */
+    .formula-code {
+      display: inline-block;
+      padding: var(--space-2) var(--space-3);
+      border-radius: var(--radius-input);
+      background-color: var(--bg-surface-soft);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-primary);
+      overflow-x: auto;
+      max-width: 100%;
+    }
+
+    .config-table-scroll {
+      width: 100%;
+      overflow-x: auto;
+    }
+
+    .config-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+
+    .config-table th,
+    .config-table td {
+      padding: var(--space-2) var(--space-3);
+      border-bottom: 1px solid var(--border-subtle);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    .config-table th {
+      background-color: var(--bg-page);
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .config-table tr:last-child td {
+      border-bottom: none;
+    }
+
+    .config-key {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .config-val {
+      font-variant-numeric: tabular-nums;
+      font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .config-note {
+      font-size: 12px;
+      color: var(--text-subtle);
+    }
+
+    /* Дисклеймер в подвале */
+    .app-disclaimer {
+      margin: 0;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-subtle);
+    }
+
+    /* Переиспользуемый поповер подсказок «?» */
+    .help-popover {
+      position: fixed;
+      z-index: var(--z-popover);
+      max-width: 280px;
+      padding: var(--space-3);
+      border-radius: var(--radius-inner);
+      background-color: var(--bg-card);
+      border: 1px solid var(--border-subtle);
+      box-shadow: var(--shadow-tooltip);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-primary);
+    }
+
+    /* Тост-уведомление копирования */
+    .toast-notification {
+      position: fixed;
+      left: 50%;
+      bottom: calc(var(--space-6) + env(safe-area-inset-bottom));
+      transform: translateX(-50%);
+      z-index: var(--z-toast);
+      padding: 10px 18px;
+      border-radius: var(--radius-pill);
+      background-color: var(--text-primary);
+      color: var(--bg-card);
+      box-shadow: var(--shadow-tooltip);
+      font-size: 13px;
+      font-weight: 500;
+      line-height: 1.3;
+      white-space: nowrap;
+    }
+
+    /* Планшет / узкий ноутбук (768 – 1199 px) */
+    @media (max-width: 1199px) {
+      .workspace-grid {
+        grid-template-columns: 290px minmax(0, 1fr);
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .analytics-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 979px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .params-panel {
+        position: static;
+      }
+    }
+
+    /* Смартфон (< 768 px: 360×800 и 375×812, Яндекс Браузер) */
+    @media (max-width: 767px) {
+      .app-shell {
+        padding: var(--space-3) var(--space-3) calc(var(--space-6) + env(safe-area-inset-bottom));
+        gap: var(--space-4);
+      }
+
+      .app-header {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-3);
+      }
+
+      .app-title {
+        font-size: 20px;
+      }
+
+      .header-controls {
+        flex-direction: column;
+        align-items: stretch;
+        gap: var(--space-2);
+      }
+
+      .segmented-control {
+        width: 100%;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+
+      .segmented-btn {
+        height: 38px;
+        padding: 0 var(--space-2);
+      }
+
+      .header-actions {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      .btn-primary,
+      .btn-secondary {
+        width: 100%;
+        min-height: 44px;
+        padding: 0 var(--space-3);
+      }
+
+      .params-panel,
+      .primary-card,
+      .comparison-card,
+      .rent-card,
+      .faq-section {
+        padding: var(--space-4);
+      }
+
+      .main-column,
+      .workspace-grid,
+      .analytics-grid {
+        gap: var(--space-4);
+      }
+
+      .preset-btn {
+        min-height: 40px;
+      }
+
+      /* Поля ввода >= 16 px для защиты от авто-зума в мобильных браузерах */
+      .input-unit-wrap {
+        width: 136px;
+        height: 40px;
+      }
+
+      .number-input,
+      .tax-select {
+        font-size: 16px;
+      }
+
+      .tax-select {
+        height: 44px;
+      }
+
+      .range-input {
+        margin: 10px 0 6px;
+      }
+
+      .range-input::-webkit-slider-thumb {
+        width: 22px;
+        height: 22px;
+      }
+
+      .range-input::-moz-range-thumb {
+        width: 22px;
+        height: 22px;
+      }
+
+      .checkbox-row {
+        min-height: 44px;
+      }
+
+      .checkbox-input {
+        width: 20px;
+        height: 20px;
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .kpi-card {
+        padding: var(--space-3);
+      }
+
+      .kpi-card--primary .kpi-value {
+        font-size: 21px;
+      }
+
+      .kpi-value {
+        font-size: 18px;
+      }
+
+      .main-chart-wrap {
+        height: 248px;
+      }
+
+      .comparison-tiles {
+        grid-template-columns: 1fr;
+      }
+
+      .rent-body {
+        grid-template-columns: 1fr;
+      }
+
+      .rent-chart-wrap {
+        min-height: 158px;
+      }
+
+      .rent-chart-bars {
+        height: 150px;
+      }
+
+      .table-toggle-btn {
+        padding: var(--space-4);
+      }
+
+      .yearly-table th:first-child,
+      .yearly-table td:first-child {
+        padding-left: var(--space-4);
+      }
+
+      .yearly-table th:last-child,
+      .yearly-table td:last-child {
+        padding-right: var(--space-4);
+      }
+
+      .toast-notification {
+        max-width: calc(100vw - 24px);
+        white-space: normal;
+        text-align: center;
+      }
+    }
+
+    /* Узкие смартфоны (360×800 и аналогичные) */
+    @media (max-width: 390px) {
+      .btn-primary,
+      .btn-secondary {
+        padding: 0 var(--space-2);
+        font-size: 12.5px;
+      }
+
+      .kpi-card--primary .kpi-value {
+        font-size: 19px;
+      }
+    }
+
+    @media (pointer: coarse) {
+      .range-input::-webkit-slider-thumb {
+        width: 22px;
+        height: 22px;
+      }
+
+      .range-input::-moz-range-thumb {
+        width: 22px;
+        height: 22px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        transition: none !important;
+      }
+    }
+
+    /* Печать / экспорт в PDF (@media print) */
+    @media print {
+      @page {
+        size: A4;
+        margin: 12mm;
+      }
+
+      :root {
+        --bg-page: #FFFFFF;
+        --shadow-card: none;
+      }
+
+      body {
+        background-color: #FFFFFF;
+        color: var(--text-primary);
+        min-height: auto;
+        font-size: 12px;
+      }
+
+      .app-shell {
+        max-width: none;
+        padding: 0;
+        gap: var(--space-4);
+      }
+
+      .app-header {
+        min-height: auto;
+        border-bottom: 1px solid var(--border-hover);
+        padding-bottom: var(--space-2);
+      }
+
+      .app-title {
+        font-size: 18px;
+      }
+
+      /* Скрываем ползунки, кнопки действий, переключатель, подсказки и тосты */
+      #params-panel,
+      #display-mode-group,
+      #btn-copy-summary,
+      #btn-reset-params,
+      .help-btn,
+      #help-popover,
+      #toast-notification,
+      #main-chart-tooltip,
+      #rent-chart-tooltip,
+      #btn-toggle-table,
+      .chevron-icon {
+        display: none !important;
+      }
+
+      /* Показываем компактную сводку параметров в шапке печати */
+      .print-params-summary {
+        display: block !important;
+        padding: var(--space-3);
+        border: 1px solid var(--border-hover);
+        border-radius: 12px;
+        background-color: #FFFFFF;
+        break-inside: avoid;
+      }
+
+      .print-params-list {
+        margin: 0;
+        padding: 0;
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px var(--space-4);
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      .print-param-label {
+        color: var(--text-subtle);
+      }
+
+      .print-param-value {
+        color: var(--text-primary);
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .workspace-grid {
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+      }
+
+      .analytics-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: var(--space-4);
+      }
+
+      /* Возврат тонкой границы карточек при отключении теней */
+      .card {
+        box-shadow: none;
+        border: 1px solid var(--border-hover);
+        border-radius: 12px;
+        background-color: #FFFFFF;
+        padding: var(--space-4);
+      }
+
+      .yearly-table-section {
+        padding: var(--space-4);
+        overflow: visible;
+      }
+
+      .print-only-heading {
+        display: block;
+        margin: 0 0 var(--space-3);
+        font-size: 15px;
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      .kpi-grid {
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: var(--space-2);
+      }
+
+      .kpi-card,
+      .comparison-card,
+      .rent-card,
+      .main-chart-section,
+      .faq-item,
+      .yearly-table tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .kpi-card--primary,
+      .rent-bar-fill,
+      .legend-line,
+      .diff-badge,
+      .tax-benefit-badge,
+      .main-chart-canvas {
+        print-color-adjust: exact;
+        -webkit-print-color-adjust: exact;
+      }
+
+      .main-chart-wrap {
+        height: 240px;
+      }
+
+      /* Принудительно раскрываем таблицу по годам и все пункты FAQ */
+      #yearly-table-panel,
+      #yearly-table-panel[hidden],
+      .faq-panel,
+      .faq-panel[hidden] {
+        display: block !important;
+      }
+
+      .yearly-table-panel {
+        border-top: none;
+      }
+
+      .yearly-table-scroll {
+        overflow: visible;
+      }
+
+      .yearly-table {
+        font-size: 10px;
+      }
+
+      .yearly-table th {
+        white-space: normal;
+        line-height: 1.2;
+      }
+
+      .yearly-table th,
+      .yearly-table td {
+        padding: 5px 6px;
+      }
+
+      .yearly-table th:first-child,
+      .yearly-table td:first-child {
+        position: static;
+        padding-left: 6px;
+      }
+
+      .yearly-table th:last-child,
+      .yearly-table td:last-child {
+        padding-right: 6px;
+      }
+
+      .faq-btn {
+        min-height: auto;
+        padding: var(--space-2) 0 4px;
+        font-size: 13px;
+      }
+
+      .faq-panel {
+        padding-bottom: var(--space-3);
+        font-size: 11.5px;
+      }
+    }
+  </style>
 </head>
 <body>
-  <main>
-    <h1>Калькулятор долгосрочного капитала</h1>
-    <p>Этап 2 (stage-2-core): финансовое ядро FinanceCore загружено. Вёрстка добавляется на Этапе 3.</p>
-  </main>
+  <div class="app-shell">
+    <header id="app-header" class="app-header">
+      <h1 class="app-title">Калькулятор долгосрочного капитала</h1>
+
+      <div class="header-controls">
+        <div id="display-mode-group" class="segmented-control" role="radiogroup" aria-label="Масштаб отображения сумм">
+          <button
+            id="btn-mode-real"
+            class="segmented-btn"
+            type="button"
+            role="radio"
+            aria-checked="true"
+            data-mode="real"
+          >Сегодняшние цены</button>
+          <button
+            id="btn-mode-nominal"
+            class="segmented-btn"
+            type="button"
+            role="radio"
+            aria-checked="false"
+            data-mode="nominal"
+          >Будущие рубли</button>
+        </div>
+
+        <div class="header-actions">
+          <button id="btn-copy-summary" class="btn-primary" type="button">Скопировать расчёт</button>
+          <button id="btn-reset-params" class="btn-secondary" type="button">Сбросить параметры</button>
+        </div>
+      </div>
+    </header>
+
+    <section id="print-params-summary" class="print-params-summary" aria-label="Параметры расчёта для печати">
+      <ul class="print-params-list">
+        <li><span class="print-param-label">Старт: </span><span class="print-param-value">100&nbsp;000&nbsp;₽</span></li>
+        <li><span class="print-param-label">Пополнение: </span><span class="print-param-value">15&nbsp;000&nbsp;₽/мес. (индексация вкл.)</span></li>
+        <li><span class="print-param-label">Срок: </span><span class="print-param-value">15 лет</span></li>
+        <li><span class="print-param-label">Доходность: </span><span class="print-param-value">14,0%</span></li>
+        <li><span class="print-param-label">Инфляция: </span><span class="print-param-value">7,0%</span></li>
+        <li><span class="print-param-label">Комиссии: </span><span class="print-param-value">0,8%</span></li>
+        <li><span class="print-param-label">Счёт: </span><span class="print-param-value">Обычный брокерский счёт</span></li>
+        <li><span class="print-param-label">Масштаб: </span><span class="print-param-value">Сегодняшние цены</span></li>
+      </ul>
+    </section>
+
+    <div class="workspace-grid">
+      <aside id="params-panel" class="card params-panel" aria-label="Параметры моделирования">
+        <h2 class="section-title">Параметры</h2>
+
+        <div class="preset-block">
+          <div id="preset-group" class="preset-group" role="group" aria-label="Пресеты инвестиционных стратегий">
+            <button
+              id="btn-preset-conservative"
+              class="preset-btn"
+              type="button"
+              data-preset="conservative"
+              aria-pressed="false"
+              aria-label="Консервативная стратегия (ОФЗ)"
+            >ОФЗ</button>
+            <button
+              id="btn-preset-balanced"
+              class="preset-btn"
+              type="button"
+              data-preset="balanced"
+              aria-pressed="true"
+              aria-label="Сбалансированная стратегия (50/50)"
+            >Баланс</button>
+            <button
+              id="btn-preset-aggressive"
+              class="preset-btn"
+              type="button"
+              data-preset="aggressive"
+              aria-pressed="false"
+              aria-label="Агрессивная стратегия (Акции)"
+            >Акции</button>
+          </div>
+
+          <div id="preset-tags-list" class="preset-tags-list" aria-label="Примерный состав стратегии">
+            <span class="preset-tag">Акции РФ 50%</span>
+            <span class="preset-tag">ОФЗ 35%</span>
+            <span class="preset-tag">Корп. облигации 15%</span>
+          </div>
+        </div>
+
+        <div class="params-list">
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-start-capital">Стартовый капитал</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-start-capital"
+                  class="number-input"
+                  type="text"
+                  inputmode="numeric"
+                  value="100 000"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">₽</span>
+              </div>
+            </div>
+            <input
+              id="range-start-capital"
+              class="range-input"
+              type="range"
+              min="0"
+              max="10000000"
+              step="10000"
+              value="100000"
+              style="--range-pct: 1%;"
+              aria-label="Стартовый капитал в рублях"
+            >
+          </div>
+
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-monthly-contribution">Пополнение в месяц</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-monthly-contribution"
+                  class="number-input"
+                  type="text"
+                  inputmode="numeric"
+                  value="15 000"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">₽</span>
+              </div>
+            </div>
+            <input
+              id="range-monthly-contribution"
+              class="range-input"
+              type="range"
+              min="0"
+              max="500000"
+              step="1000"
+              value="15000"
+              style="--range-pct: 3%;"
+              aria-label="Ежемесячное пополнение в рублях"
+            >
+          </div>
+
+          <label class="checkbox-row" for="check-index-contributions">
+            <input id="check-index-contributions" class="checkbox-input" type="checkbox" checked>
+            <span class="checkbox-label">Индексировать взнос на инфляцию раз в год</span>
+          </label>
+
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-years">Срок инвестирования</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-years"
+                  class="number-input"
+                  type="text"
+                  inputmode="numeric"
+                  value="15"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">лет</span>
+              </div>
+            </div>
+            <input
+              id="range-years"
+              class="range-input"
+              type="range"
+              min="1"
+              max="40"
+              step="1"
+              value="15"
+              style="--range-pct: 35.9%;"
+              aria-label="Срок инвестирования в годах"
+            >
+          </div>
+
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-nominal-return">Доходность в год</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-nominal-return"
+                  class="number-input"
+                  type="text"
+                  inputmode="decimal"
+                  value="14,0"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">%</span>
+              </div>
+            </div>
+            <input
+              id="range-nominal-return"
+              class="range-input"
+              type="range"
+              min="1"
+              max="35"
+              step="0.5"
+              value="14"
+              style="--range-pct: 38.2%;"
+              aria-label="Ожидаемая номинальная доходность в процентах годовых"
+            >
+          </div>
+
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-inflation-rate">Ожидаемая инфляция</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-inflation-rate"
+                  class="number-input"
+                  type="text"
+                  inputmode="decimal"
+                  value="7,0"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">%</span>
+              </div>
+            </div>
+            <input
+              id="range-inflation-rate"
+              class="range-input"
+              type="range"
+              min="0"
+              max="25"
+              step="0.5"
+              value="7"
+              style="--range-pct: 28%;"
+              aria-label="Ожидаемая инфляция в процентах годовых"
+            >
+          </div>
+
+          <div class="param-group">
+            <div class="param-header">
+              <label class="param-label" for="input-annual-fee">Комиссии в год</label>
+              <div class="input-unit-wrap">
+                <input
+                  id="input-annual-fee"
+                  class="number-input"
+                  type="text"
+                  inputmode="decimal"
+                  value="0,8"
+                  autocomplete="off"
+                >
+                <span class="input-unit" aria-hidden="true">%</span>
+              </div>
+            </div>
+            <input
+              id="range-annual-fee"
+              class="range-input"
+              type="range"
+              min="0"
+              max="5"
+              step="0.1"
+              value="0.8"
+              style="--range-pct: 16%;"
+              aria-label="Ежегодные комиссии в процентах"
+            >
+            <div id="fee-drag-line" class="fee-drag-line">
+              <span class="fee-drag-text">
+                <span>Цена комиссий:</span>
+                <span id="fee-drag-value" class="tabular-nums" title="−274 978 ₽">−275&nbsp;тыс.&nbsp;₽</span>
+              </span>
+              <button
+                id="btn-help-fee-shield"
+                class="help-btn"
+                type="button"
+                aria-label="Пояснение: цена комиссий и налоговый щит"
+                aria-expanded="false"
+                aria-controls="help-popover"
+                data-help-key="fee-shield"
+              >?</button>
+            </div>
+          </div>
+
+          <div class="select-group">
+            <label class="param-label" for="select-tax-mode">Налоговый режим</label>
+            <select id="select-tax-mode" class="tax-select" aria-label="Налоговый режим">
+              <option value="broker" selected>Обычный брокерский счёт</option>
+              <option value="ldv">ЛДВ (от 3 лет)</option>
+              <option value="iis3">ИИС-3</option>
+            </select>
+          </div>
+
+          <label id="iis3-deduction-row" class="checkbox-row" for="check-use-iis3-deduction" hidden>
+            <input id="check-use-iis3-deduction" class="checkbox-input" type="checkbox" checked>
+            <span class="checkbox-label">Учитывать вычет на взносы (есть официальный доход)</span>
+          </label>
+        </div>
+
+        <div id="warnings-container" class="warnings-container" aria-live="polite"></div>
+      </aside>
+
+      <main class="main-column">
+        <section class="card primary-card" aria-label="Основные показатели и график роста капитала">
+          <div id="kpi-grid" class="kpi-grid">
+            <article id="kpi-card-final" class="kpi-card kpi-card--primary">
+              <div class="kpi-top">
+                <span class="kpi-label">Итоговый капитал</span>
+                <button
+                  id="btn-help-kpi-final"
+                  class="help-btn"
+                  type="button"
+                  aria-label="Пояснение: итоговый ликвидационный капитал"
+                  aria-expanded="false"
+                  aria-controls="help-popover"
+                  data-help-key="kpi-final"
+                >?</button>
+              </div>
+              <div id="kpi-final-value" class="kpi-value" title="3 940 459 ₽">3,94&nbsp;млн&nbsp;₽</div>
+              <div id="kpi-final-sub" class="kpi-sub">≈&nbsp;10,87&nbsp;млн&nbsp;₽ в будущих рублях</div>
+            </article>
+
+            <article id="kpi-card-contributions" class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Свои взносы</span>
+                <button
+                  id="btn-help-kpi-contributions"
+                  class="help-btn"
+                  type="button"
+                  aria-label="Пояснение: собственные взносы и вычеты ИИС-3"
+                  aria-expanded="false"
+                  aria-controls="help-popover"
+                  data-help-key="kpi-contributions"
+                >?</button>
+              </div>
+              <div id="kpi-contributions-value" class="kpi-value" title="2 718 053 ₽">2,72&nbsp;млн&nbsp;₽</div>
+              <div id="kpi-contributions-sub" class="kpi-sub">С индексацией взносов</div>
+            </article>
+
+            <article id="kpi-card-income" class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Чистый доход</span>
+                <button
+                  id="btn-help-kpi-income"
+                  class="help-btn"
+                  type="button"
+                  aria-label="Пояснение: чистый доход и реальная доходность по Фишеру"
+                  aria-expanded="false"
+                  aria-controls="help-popover"
+                  data-help-key="kpi-income"
+                >?</button>
+              </div>
+              <div id="kpi-income-value" class="kpi-value" title="1 222 406 ₽">1,22&nbsp;млн&nbsp;₽</div>
+              <div id="kpi-income-sub" class="kpi-sub">+5,7% реальных в год</div>
+            </article>
+
+            <article id="kpi-card-costs" class="kpi-card">
+              <div class="kpi-top">
+                <span class="kpi-label">Налоги и комиссии</span>
+                <button
+                  id="btn-help-kpi-costs"
+                  class="help-btn"
+                  type="button"
+                  aria-label="Пояснение: налоги при закрытии и чистые потери от комиссий"
+                  aria-expanded="false"
+                  aria-controls="help-popover"
+                  data-help-key="kpi-costs"
+                >?</button>
+              </div>
+              <div id="kpi-costs-value" class="kpi-value kpi-value--danger" title="−654 179 ₽">−654&nbsp;тыс.&nbsp;₽</div>
+              <div id="kpi-costs-sub" class="kpi-sub">Налог −379&nbsp;тыс.&nbsp;₽</div>
+            </article>
+          </div>
+
+          <section id="main-chart-section" class="main-chart-section" aria-label="График ликвидационной стоимости">
+            <div class="chart-header">
+              <h2 class="section-title">Динамика капитала по годам</h2>
+              <span class="chart-subtitle">Ликвидационная стоимость на руки после налогов</span>
+            </div>
+
+            <div id="main-chart-wrap" class="main-chart-wrap">
+              <canvas
+                id="main-chart-canvas"
+                class="main-chart-canvas"
+                aria-label="График динамики ликвидационного капитала, собственных взносов и эталона без комиссий"
+              ></canvas>
+              <div id="main-chart-empty" class="main-chart-empty" hidden>
+                Укажите стартовый капитал или ежемесячное пополнение
+              </div>
+              <div id="main-chart-tooltip" class="chart-tooltip" hidden></div>
+            </div>
+
+            <div id="main-chart-legend" class="main-chart-legend" aria-label="Легенда графика">
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--capital" aria-hidden="true">
+                  <span class="legend-line legend-line--capital"></span>
+                </span>
+                <span>Ликвидационный капитал</span>
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--contrib" aria-hidden="true">
+                  <span class="legend-line legend-line--contrib"></span>
+                </span>
+                <span>Свои взносы</span>
+              </span>
+              <span class="legend-item">
+                <span class="legend-swatch legend-swatch--reference" aria-hidden="true">
+                  <span class="legend-line legend-line--reference"></span>
+                </span>
+                <span>Эталон без комиссий</span>
+              </span>
+            </div>
+          </section>
+        </section>
+
+        <div class="analytics-grid">
+          <section id="comparison-card" class="card comparison-card" aria-label="Сравнение с банковским вкладом">
+            <h2 class="section-title">Ваш план и банковский вклад</h2>
+
+            <div class="comparison-tiles">
+              <div class="comparison-tile comparison-tile--deposit">
+                <span class="comparison-tile-label">Банковский вклад</span>
+                <div id="comparison-deposit-value" class="comparison-tile-value" title="2 941 568 ₽">2,94&nbsp;млн&nbsp;₽</div>
+                <span id="comparison-deposit-sub" class="comparison-tile-sub">Ставка 8,5% годовых</span>
+              </div>
+
+              <div class="comparison-tile comparison-tile--strategy">
+                <span class="comparison-tile-label">Ваша стратегия</span>
+                <div id="comparison-strategy-value" class="comparison-tile-value" title="3 940 459 ₽">3,94&nbsp;млн&nbsp;₽</div>
+                <span id="comparison-strategy-sub" class="comparison-tile-sub">После комиссий и налога</span>
+              </div>
+            </div>
+
+            <div class="comparison-badges">
+              <span id="comparison-diff-badge" class="diff-badge diff-badge--positive">
+                Выгода стратегии: +999&nbsp;тыс.&nbsp;₽
+              </span>
+              <span id="comparison-tax-badge" class="tax-benefit-badge" hidden>Льгота активна</span>
+            </div>
+          </section>
+
+          <section id="rent-card" class="card rent-card" aria-label="Потенциальная ежемесячная рента">
+            <div class="rent-header">
+              <h2 class="section-title">Потенциальная ежемесячная рента</h2>
+              <button
+                id="btn-help-rent"
+                class="help-btn"
+                type="button"
+                aria-label="Пояснение: расчёт ежемесячной ренты по правилу 4%"
+                aria-expanded="false"
+                aria-controls="help-popover"
+                data-help-key="rent"
+              >?</button>
+            </div>
+
+            <div class="rent-body">
+              <div class="rent-summary-tile">
+                <div id="rent-monthly-value" class="rent-monthly-value" title="13 135 ₽ в месяц">≈&nbsp;13&nbsp;135&nbsp;₽/мес.</div>
+                <p id="rent-monthly-note" class="rent-monthly-note">
+                  Оценка до налогов этапа выплат (при изъятии 4% в год)
+                </p>
+              </div>
+
+              <div id="rent-chart-wrap" class="rent-chart-wrap">
+                <div id="rent-chart-tooltip" class="rent-tooltip" hidden></div>
+                <div id="rent-chart-bars" class="rent-chart-bars" role="group" aria-label="Равномерная рента по 12 месяцам">
+                  <button class="rent-bar-btn" type="button" data-month-index="0" aria-label="Январь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">Я</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="1" aria-label="Февраль: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">Ф</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="2" aria-label="Март: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">М</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="3" aria-label="Апрель: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">А</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="4" aria-label="Май: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">М</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="5" aria-label="Июнь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">И</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="6" aria-label="Июль: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">И</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="7" aria-label="Август: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">А</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="8" aria-label="Сентябрь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">С</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="9" aria-label="Октябрь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">О</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="10" aria-label="Ноябрь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">Н</span></button>
+                  <button class="rent-bar-btn" type="button" data-month-index="11" aria-label="Декабрь: ≈ 13 135 ₽"><span class="rent-bar-track"><span class="rent-bar-fill"></span></span><span class="rent-bar-label">Д</span></button>
+                </div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+
+    <section id="yearly-table-section" class="card yearly-table-section" aria-label="Таблица детализации по годам">
+      <button
+        id="btn-toggle-table"
+        class="table-toggle-btn"
+        type="button"
+        aria-expanded="false"
+        aria-controls="yearly-table-panel"
+      >
+        <span>Показать таблицу по годам</span>
+        <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+          <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+
+      <h2 class="print-only-heading">Детализация по годам</h2>
+
+      <div id="yearly-table-panel" class="yearly-table-panel" hidden>
+        <div id="yearly-table-scroll" class="yearly-table-scroll">
+          <table id="yearly-table" class="yearly-table">
+            <thead>
+              <tr>
+                <th scope="col">Год</th>
+                <th scope="col">Внесено за год</th>
+                <th scope="col">Всего взносов</th>
+                <th scope="col">Вычеты ИИС-3</th>
+                <th scope="col">Начислено процентов</th>
+                <th scope="col">Потери на комиссиях</th>
+                <th scope="col">Налог при закрытии</th>
+                <th scope="col">Ликвидационная стоимость</th>
+                <th scope="col">Справочный «бумажный» баланс</th>
+              </tr>
+            </thead>
+            <tbody id="yearly-table-body">
+              <tr data-year="1" title="Нажмите, чтобы подсветить год на графике">
+                <td>1 год</td>
+                <td>274&nbsp;537&nbsp;₽</td>
+                <td>274&nbsp;537&nbsp;₽</td>
+                <td>0&nbsp;₽</td>
+                <td>25&nbsp;586&nbsp;₽</td>
+                <td class="cell-danger">−1&nbsp;652&nbsp;₽</td>
+                <td class="cell-danger">−3&nbsp;111&nbsp;₽</td>
+                <td class="cell-accent">282&nbsp;505&nbsp;₽</td>
+                <td>285&nbsp;616&nbsp;₽</td>
+              </tr>
+              <tr data-year="5" title="Нажмите, чтобы подсветить год на графике">
+                <td>5 год</td>
+                <td>174&nbsp;537&nbsp;₽</td>
+                <td>972&nbsp;684&nbsp;₽</td>
+                <td>0&nbsp;₽</td>
+                <td>357&nbsp;798&nbsp;₽</td>
+                <td class="cell-danger">−27&nbsp;261&nbsp;₽</td>
+                <td class="cell-danger">−42&nbsp;970&nbsp;₽</td>
+                <td class="cell-accent">1&nbsp;096&nbsp;902&nbsp;₽</td>
+                <td>1&nbsp;139&nbsp;872&nbsp;₽</td>
+              </tr>
+              <tr data-year="15" title="Нажмите, чтобы подсветить год на графике">
+                <td>15 год</td>
+                <td>174&nbsp;537&nbsp;₽</td>
+                <td>2&nbsp;718&nbsp;053&nbsp;₽</td>
+                <td>0&nbsp;₽</td>
+                <td>2&nbsp;967&nbsp;495&nbsp;₽</td>
+                <td class="cell-danger">−323&nbsp;504&nbsp;₽</td>
+                <td class="cell-danger">−379&nbsp;201&nbsp;₽</td>
+                <td class="cell-accent">3&nbsp;940&nbsp;459&nbsp;₽</td>
+                <td>4&nbsp;319&nbsp;660&nbsp;₽</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="faq-section" class="card faq-section" aria-label="Методология и ответы на вопросы">
+      <h2 class="section-title">Методология и FAQ</h2>
+
+      <div class="faq-list">
+        <div class="faq-item">
+          <button
+            id="faq-btn-1"
+            class="faq-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="faq-panel-1"
+          >
+            <span>Как учитывается инфляция и зачем нужен единый масштаб денег</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="faq-panel-1" class="faq-panel" hidden>
+            <p>
+              В режиме «Сегодняшние цены» капитал, налоги, комиссии и банковский вклад на конец года приводятся к покупательной способности текущего рубля делением на коэффициент накопленной инфляции, а каждый ежемесячный взнос и вычет дисконтируется по дате платежа. Реальная годовая доходность после комиссий вычисляется по формуле Фишера:
+            </p>
+            <code class="formula-code">r_real = ((1 + r_nom) * (1 - fee)) / (1 + inflation) - 1</code>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button
+            id="faq-btn-2"
+            class="faq-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="faq-panel-2"
+          >
+            <span>Как смоделированы налоги на обычном счёте, ЛДВ и ИИС-3</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="faq-panel-2" class="faq-panel" hidden>
+            <p>
+              Обычный брокерский счёт рассчитывается по упрощённой модели «рост цены» с удержанием прогрессивного НДФЛ при закрытии (без ежегодного налога на купоны и дивиденды). Для ЛДВ ведётся учёт партий пополнений (FIFO через цену условного пая): освобождаются партии старше 36 месяцев в пределах совокупного лимита полных лет владения. Для ИИС-3 вычет на собственные взносы поступает с задержкой 3 месяца после окончания календарного года и учитывается отдельной строкой; при досрочном закрытии раньше 5 лет вычеты возвращаются, а прибыль облагается НДФЛ.
+            </p>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button
+            id="faq-btn-3"
+            class="faq-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="faq-panel-3"
+          >
+            <span>Почему комиссии заметно снижают итог и как работает налоговый щит</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="faq-panel-3" class="faq-panel" hidden>
+            <p>
+              Комиссии фондов и брокера списываются ежемесячно геометрически от всей стоимости портфеля и сокращают базу сложного процента. Поскольку комиссии уменьшают налогооблагаемую прибыль на обычном счёте, часть валовых потерь компенсируется снижением налога (налоговый щит), поэтому чистая цена комиссий после налогов ниже валовой разницы.
+            </p>
+            <code class="formula-code">fee_month = 1 - (1 - fee_year)^(1 / 12)</code>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button
+            id="faq-btn-4"
+            class="faq-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="faq-panel-4"
+          >
+            <span>Как считаются ежемесячная рента и сравнение с банковским вкладом</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="faq-panel-4" class="faq-panel" hidden>
+            <p>
+              Потенциальная ежемесячная рента оценивается по правилу безопасного изъятия 4% годовых от итогового реального капитала до налогов этапа выплат. Банковский вклад моделируется в строго симметричных условиях пополнений и индексации со ставкой инфляция плюс спред и ежегодным налогом 13% с процентов сверх фиксированного сценарного лимита.
+            </p>
+            <code class="formula-code">monthlyRentReal = (finalCapitalReal * 0.04) / 12</code>
+          </div>
+        </div>
+
+        <div class="faq-item">
+          <button
+            id="faq-btn-5"
+            class="faq-btn"
+            type="button"
+            aria-expanded="false"
+            aria-controls="faq-panel-5"
+          >
+            <span>Текущие параметры модели CONFIG и допущения расчёта</span>
+            <svg class="chevron-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M5 7.5L10 12.5L15 7.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </button>
+          <div id="faq-panel-5" class="faq-panel" hidden>
+            <div class="config-table-scroll">
+              <table class="config-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Ключ CONFIG</th>
+                    <th scope="col">Значение</th>
+                    <th scope="col">Назначение</th>
+                  </tr>
+                </thead>
+                <tbody id="config-table-body">
+                  <tr>
+                    <td class="config-key">swr</td>
+                    <td class="config-val">4,0%</td>
+                    <td>Ставка безопасного изъятия для оценки ежемесячной ренты</td>
+                  </tr>
+                  <tr>
+                    <td class="config-key">ndfl.baseRate / highRate</td>
+                    <td class="config-val">13% / 15%</td>
+                    <td>Прогрессивный НДФЛ (повышенная ставка сверх 2&nbsp;400&nbsp;000&nbsp;₽)</td>
+                  </tr>
+                  <tr>
+                    <td class="config-key">ldv.minYears / limitPerYear</td>
+                    <td class="config-val">3 года / 3&nbsp;млн&nbsp;₽</td>
+                    <td>Минимальный срок владения партией и годовой лимит освобождения ЛДВ</td>
+                  </tr>
+                  <tr>
+                    <td class="config-key">iis3.minYears / deductionBaseLimit</td>
+                    <td class="config-val">5 лет / 400&nbsp;тыс.&nbsp;₽</td>
+                    <td>Срок ИИС-3, база вычета 13% (лаг 3 мес.) и потолок прибыли 30&nbsp;млн&nbsp;₽</td>
+                  </tr>
+                  <tr>
+                    <td class="config-key">deposit.spreadOverInflation / annualTaxFreeLimit</td>
+                    <td class="config-val">+1,5 п.п. / 180&nbsp;тыс.&nbsp;₽</td>
+                    <td>Спред вклада к инфляции и фиксированный необлагаемый лимит процентов</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p class="config-note">
+              Налоговые ставки, сроки и лимиты в таблице заданы как сценарные ориентиры по умолчанию и редактируются централизованно в объекте CONFIG.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="app-footer">
+      <p id="app-disclaimer" class="app-disclaimer">
+        Расчёт носит учебный и информационный характер и не является индивидуальной инвестиционной рекомендацией.
+      </p>
+    </footer>
+  </div>
+
+  <div id="help-popover" class="help-popover" role="tooltip" hidden></div>
+  <div id="toast-notification" class="toast-notification" role="status" aria-live="polite" hidden>
+    Расчёт скопирован в буфер обмена
+  </div>
 
   <script>
     (function () {
